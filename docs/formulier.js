@@ -26,21 +26,63 @@
   /** Een voorletter telt niet als achternaam. */
   function heeftAchternaam(achter) { return (achter.match(/\p{L}/gu) || []).length > 1; }
 
-  // Achternamen die al zijn ingevuld, als suggestie. Handig voor een gezin.
-  function tekenTips(id, voor, bronnen, daarna) {
-    var tips = $('tip-' + id), nu = schoon(id).toLowerCase(), gezien = {};
-    var namen = !voor ? [] : bronnen.filter(function (a) {
-      var klein = a.toLowerCase(), nieuw = heeftAchternaam(a) && NAAM.test(a) && !gezien[klein] && klein !== nu && klein.indexOf(nu) === 0;
-      gezien[klein] = true;
-      return nieuw;
-    }).slice(0, 3);
-    tips.textContent = '';
-    tips.hidden = !namen.length;
-    namen.forEach(function (a) {
-      var k = maak('button', '', a);
-      k.type = 'button';
-      k.onclick = function () { $(id).value = a; fout(null); teken(); $(daarna).focus(); };
-      tips.append(k);
+  function bekend() { return lijst.map(function (p) { return p.achter; }).reverse(); }
+
+  // Keuzelijst met achternamen die al zijn ingevuld, zoals zoeksuggesties. Handig voor een gezin.
+  function keuzelijst(id, bronnen) {
+    var veld = $(id), tips = $('tip-' + id), actief = -1;
+    function dicht() {
+      tips.hidden = true; actief = -1;
+      veld.setAttribute('aria-expanded', 'false');
+      veld.removeAttribute('aria-activedescendant');
+    }
+    function kies(a) { veld.value = a; fout(null); teken(); dicht(); }
+    function markeer(n) {
+      actief = n;
+      [].forEach.call(tips.children, function (o, k) { o.setAttribute('aria-selected', k === n); });
+      if (n < 0) veld.removeAttribute('aria-activedescendant');
+      else veld.setAttribute('aria-activedescendant', tips.children[n].id);
+    }
+    function open() {
+      var nu = schoon(id).toLowerCase(), gezien = {};
+      // Zoekt aan het begin van elk woord: "vr" vindt ook "de Vries".
+      var namen = bronnen().filter(function (a) {
+        var klein = a.toLowerCase(), nieuw = heeftAchternaam(a) && NAAM.test(a) && !gezien[klein] && klein !== nu && (' ' + klein).indexOf(' ' + nu) >= 0;
+        gezien[klein] = true;
+        return nieuw;
+      }).slice(0, 4);
+      dicht();
+      tips.textContent = '';
+      namen.forEach(function (a, n) {
+        var o = maak('div', '', a);
+        o.id = 'tip-' + id + '-' + n;
+        o.setAttribute('role', 'option');
+        o.setAttribute('aria-selected', 'false');
+        o.onclick = function () { kies(a); };
+        o.onpointermove = function (e) { if (e.pointerType === 'mouse' && actief !== n) markeer(n); };
+        tips.append(o);
+      });
+      tips.hidden = !namen.length;
+      veld.setAttribute('aria-expanded', String(!!namen.length));
+    }
+    tips.onmousedown = function (e) { e.preventDefault(); }; // het veld houdt de focus
+    veld.addEventListener('input', open);
+    // Bij een fout blijft de lijst dicht, anders valt hij over de melding.
+    veld.addEventListener('focus', function () { if (!veld.hasAttribute('aria-invalid')) open(); });
+    veld.addEventListener('click', function () { if (tips.hidden) open(); });
+    veld.addEventListener('blur', dicht);
+    document.addEventListener('pointerdown', function (e) { if (!veld.parentNode.contains(e.target)) dicht(); });
+    veld.addEventListener('keydown', function (e) {
+      var n = tips.children.length;
+      if (e.isComposing) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (tips.hidden) { open(); n = tips.children.length; }
+        if (tips.hidden) return;
+        e.preventDefault();
+        markeer(e.key === 'ArrowDown' ? (actief + 1) % n : (actief < 1 ? n : actief) - 1);
+      } else if (e.key === 'Enter' && !tips.hidden && actief >= 0) {
+        e.preventDefault(); kies(tips.children[actief].textContent);
+      } else if (e.key === 'Escape' && !tips.hidden) { e.preventDefault(); dicht(); }
     });
   }
 
@@ -80,9 +122,8 @@
 
   function teken() {
     var v = invoer(), l = leeftijd(v);
-    var ingevuld = lijst.map(function (p) { return p.achter; }).reverse();
-    tekenTips('achter', v.voor, ingevuld.concat(schoon('doorachter')), 'dag');
-    tekenTips('doorachter', schoon('doorvoor'), [v.achter].concat(ingevuld), 'stuur');
+    // Met eigen suggesties laten we die van de browser weg, anders staan er twee lijsten.
+    $('doorachter').autocomplete = v.achter || lijst.length ? 'off' : 'family-name';
     kalender(v);
     $('jaarhint').textContent = l ? v.naam + ' ' + l + '.' : 'Weet je het jaar niet of zeg je het liever niet? Laat het dan leeg.';
     bewaar();
@@ -229,6 +270,8 @@
     $('voor').focus();
   };
 
+  keuzelijst('achter', function () { return bekend().concat(schoon('doorachter')); });
+  keuzelijst('doorachter', function () { return [schoon('achter')].concat(bekend()); });
   tekenLijst();
   teken();
 })();

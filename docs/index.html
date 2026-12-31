@@ -37,10 +37,12 @@
         <legend>Wie is er jarig?</legend>
         <div class="namen">
           <input id="voor" aria-label="Voornaam" placeholder="Voornaam" maxlength="25" autocomplete="off" autocapitalize="words" aria-describedby="fout-naam">
-          <input id="achter" aria-label="Achternaam" placeholder="Achternaam" maxlength="34" autocomplete="off" autocapitalize="off" aria-describedby="fout-naam">
+          <div class="keuze">
+            <input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="tip-achter" id="achter" aria-label="Achternaam" placeholder="Achternaam" maxlength="34" autocomplete="off" autocapitalize="off" aria-describedby="fout-naam">
+            <div id="tip-achter" class="tips" role="listbox" aria-label="Eerder ingevulde achternamen" hidden></div>
+          </div>
         </div>
         <p id="fout-naam" class="fout" role="alert"></p>
-        <div id="tip-achter" class="tips" role="group" aria-label="Achternaam overnemen" hidden></div>
       </fieldset>
 
       <fieldset class="veld">
@@ -60,10 +62,12 @@
         <legend>Wie ben jij?</legend>
         <div class="namen">
           <input id="doorvoor" aria-label="Je voornaam" placeholder="Voornaam" maxlength="25" autocomplete="given-name" autocapitalize="words" aria-describedby="fout-door doorhint">
-          <input id="doorachter" aria-label="Je achternaam" placeholder="Achternaam" maxlength="34" autocomplete="family-name" autocapitalize="off" aria-describedby="fout-door doorhint">
+          <div class="keuze">
+            <input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="tip-doorachter" id="doorachter" aria-label="Je achternaam" placeholder="Achternaam" maxlength="34" autocomplete="family-name" autocapitalize="off" aria-describedby="fout-door doorhint">
+            <div id="tip-doorachter" class="tips" role="listbox" aria-label="Eerder ingevulde achternamen" hidden></div>
+          </div>
         </div>
         <p id="fout-door" class="fout" role="alert"></p>
-        <div id="tip-doorachter" class="tips" role="group" aria-label="Achternaam overnemen" hidden></div>
         <p id="doorhint" class="hint">Zo weet ik van wie het komt.</p>
       </fieldset>
 
