@@ -157,6 +157,13 @@ test('eigen titel en verwijderd event worden gerespecteerd', () => {
   assert.equal(g.agendas.test.events.length, 0);
 });
 
+test('een webadres als naam wordt geen link', () => {
+  const g = start();
+  for (const [van, naar] of [['Klik op www.evil.com', 'Klik op www. evil. com'], ['t.co', 't. co'], ['J.P. de Vries', 'J.P. de Vries'], ['Th.de Vries', 'Th. de Vries']]) {
+    assert.equal(een(g, { ...jan, naam: van }).Naam, naar);
+  }
+});
+
 test('goedkeurpagina kan geen script uit een naam uitvoeren', () => {
   const g = start(), r = een(g, jan);
   g.agendas.primary.events.push(jaarlijks('x', 'Jan</script><script>alert(1)</script>$&', '2015-03-14'));

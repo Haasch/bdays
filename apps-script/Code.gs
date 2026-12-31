@@ -168,7 +168,9 @@ function controleer_(data) {
 }
 
 function naam_(waarde, wat) {
-  var n = String(waarde == null ? '' : waarde).normalize('NFC').replace(/\s+/g, ' ').trim();
+  var n = String(waarde == null ? '' : waarde).normalize('NFC')
+    // Een spatie na elke punt: "evil.nl" wordt dan in je mail of agenda geen link.
+    .replace(/\.(?=\p{L}{2})/gu, '. ').replace(/\s+/g, ' ').trim();
   if (!n) throw fout_('Vul ' + wat + ' in.');
   // Begint altijd met een letter: zo kan een naam nooit een formule in de Sheet worden.
   if (n.length > 60 || !/^['’]?\p{L}[\p{L}\p{M} .,'’()&-]*$/u.test(n)) {
