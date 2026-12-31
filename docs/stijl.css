@@ -31,6 +31,9 @@ input:focus,select:focus{outline:2px solid var(--focus);outline-offset:-2px}
 .fout:empty,.fout:not(:empty)~.hint{display:none}
 #fout-algemeen{margin:0}
 
+.tips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.tips button{min-height:44px;padding:8px 16px;border:1px solid var(--focus);border-radius:22px;background:none;color:var(--kop);text-align:left;overflow-wrap:anywhere}
+
 button{font:inherit;cursor:pointer;touch-action:manipulation}
 button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .hoofd,.tweede{min-height:48px;padding:12px 20px;border-radius:8px;font-weight:500}

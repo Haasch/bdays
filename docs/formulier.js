@@ -21,10 +21,45 @@
   }
   var NAAM = /^['’]?\p{L}[\p{L}\p{M} .,'’()&-]*$/u;
 
+  /** Minstens twee woorden, en het laatste is geen voorletter: 'Noor' en 'Noor W.' zijn niet genoeg. */
+  function heeftAchternaam(naam) {
+    var w = naam.split(' ');
+    return w.length > 1 && (w[w.length - 1].match(/\p{L}/gu) || []).length > 1;
+  }
+
+  // Achternamen die al zijn ingevuld, als suggestie. Handig voor een gezin.
+  var TUSSEN = /^(van|von|de|den|der|ter|ten|te|het|'t|’t|la|le|el|al|du|di|da|dos)$/i;
+  function achternaam(naam) {
+    var w = naam.split(' '), i = 1;
+    if (!heeftAchternaam(naam)) return '';
+    while (i < w.length - 1 && !TUSSEN.test(w[i])) i++;
+    return w.slice(i).join(' ');
+  }
+  function suggesties(naam, bronnen) {
+    var w = naam.split(' '), rest = w.slice(1).join(' ').toLowerCase(), uit = [];
+    if (w[0].length < 2 || !NAAM.test(naam)) return uit;
+    bronnen.map(achternaam).forEach(function (a) {
+      if (a && a.toLowerCase() !== rest && a.toLowerCase().indexOf(rest) === 0 && uit.indexOf(w[0] + ' ' + a) < 0) uit.push(w[0] + ' ' + a);
+    });
+    return uit.slice(0, 3);
+  }
+  function tekenTips(id, bronnen, daarna) {
+    var tips = $('tip-' + id), namen = suggesties($(id).value.replace(/\s+/g, ' ').trim(), bronnen);
+    tips.textContent = '';
+    tips.hidden = !namen.length;
+    namen.forEach(function (naam) {
+      var k = maak('button', '', naam);
+      k.type = 'button';
+      k.onclick = function () { $(id).value = naam; fout(null); teken(); $(daarna).focus(); };
+      tips.append(k);
+    });
+  }
+
   /** Geeft null als het klopt, anders [veld, melding]. */
   function controleer(v) {
     if (!v.naam) return ['naam', 'Vul in wie er jarig is.'];
     if (!NAAM.test(v.naam)) return ['naam', 'Gebruik voor de naam alleen letters.'];
+    if (!heeftAchternaam(v.naam)) return ['naam', 'Vul ook de achternaam in, dan weet ik wie het is.'];
     if (!/^\d{1,2}$/.test(v.dag)) return ['dag', 'Vul de dag in, bijvoorbeeld 14.'];
     if (!v.maand) return ['maand', 'Kies een maand.'];
     if (v.jaar && !/^\d{4}$/.test(v.jaar)) return ['jaar', 'Schrijf het jaar met vier cijfers, bijvoorbeeld 1985.'];
@@ -55,6 +90,9 @@
 
   function teken() {
     var v = invoer(), l = leeftijd(v);
+    var ingevuld = lijst.map(function (p) { return p.naam; }).reverse(), door = $('door').value.replace(/\s+/g, ' ').trim();
+    tekenTips('naam', ingevuld.concat(door), 'dag');
+    tekenTips('door', [v.naam].concat(ingevuld), 'stuur');
     kalender(v);
     $('jaarhint').textContent = l ? v.naam + ' ' + l + '.' : 'Weet je het jaar niet of zeg je het liever niet? Laat het dan leeg.';
     bewaar();
@@ -144,6 +182,7 @@
     var door = $('door').value.replace(/\s+/g, ' ').trim();
     if (!door) return void fout(['door', 'Vul je eigen naam in.']);
     if (!NAAM.test(door)) return void fout(['door', 'Gebruik voor je naam alleen letters.']);
+    if (!heeftAchternaam(door)) return void fout(['door', 'Vul ook je achternaam in, dan weet ik wie je bent.']);
     fout(null);
 
     // Zelfde inhoud houdt hetzelfde id: opnieuw versturen geeft dan geen dubbele.

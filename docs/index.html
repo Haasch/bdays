@@ -37,6 +37,7 @@
         <label for="naam">Wie is er jarig?</label>
         <input id="naam" maxlength="60" autocomplete="off" autocapitalize="words" placeholder="Voor- en achternaam" aria-describedby="fout-naam">
         <p id="fout-naam" class="fout" role="alert"></p>
+        <div id="tip-naam" class="tips" role="group" aria-label="Achternaam overnemen" hidden></div>
       </div>
 
       <fieldset class="veld">
@@ -54,8 +55,9 @@
 
       <div class="veld">
         <label for="door">Wie ben jij?</label>
-        <input id="door" maxlength="60" autocomplete="name" autocapitalize="words" placeholder="Je eigen naam" aria-describedby="fout-door doorhint">
+        <input id="door" maxlength="60" autocomplete="name" autocapitalize="words" placeholder="Je voor- en achternaam" aria-describedby="fout-door doorhint">
         <p id="fout-door" class="fout" role="alert"></p>
+        <div id="tip-door" class="tips" role="group" aria-label="Achternaam overnemen" hidden></div>
         <p id="doorhint" class="hint">Zo weet ik van wie het komt.</p>
       </div>
 
