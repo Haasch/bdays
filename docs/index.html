@@ -58,19 +58,6 @@
 
       <button type="button" id="nog" class="tweede">Nog een verjaardag toevoegen</button>
 
-      <fieldset class="veld">
-        <legend>Wie ben jij?</legend>
-        <div class="namen">
-          <input id="doorvoor" aria-label="Je voornaam" placeholder="Voornaam" maxlength="25" autocomplete="given-name" autocapitalize="words" aria-describedby="fout-door doorhint">
-          <div class="keuze">
-            <input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="tip-doorachter" id="doorachter" aria-label="Je achternaam" placeholder="Achternaam" maxlength="34" autocomplete="family-name" autocapitalize="off" aria-describedby="fout-door doorhint">
-            <div id="tip-doorachter" class="tips" role="listbox" aria-label="Eerder ingevulde achternamen" hidden></div>
-          </div>
-        </div>
-        <p id="fout-door" class="fout" role="alert"></p>
-        <p id="doorhint" class="hint">Zo weet ik van wie het komt.</p>
-      </fieldset>
-
       <div class="val" aria-hidden="true"><label>Niet invullen <input id="controle" tabindex="-1" autocomplete="off"></label></div>
       <p id="fout-algemeen" class="fout" role="alert"></p>
       <button type="submit" id="stuur" class="hoofd">Versturen</button>

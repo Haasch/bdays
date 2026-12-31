@@ -97,7 +97,7 @@ module.exports = function maak({ nu = '2026-12-30T12:00:00Z', agendas = {} } = {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/Code.gs'), 'utf8'), ctx);
   g.s = ctx; g.bladen = bladen; g.triggers = triggers;
   g.post = (d) => JSON.parse(ctx.doPost({ postData: { contents: typeof d === 'string' ? d : JSON.stringify(d) } }).inhoud);
-  g.inzending = (vs, extra) => ({ id: crypto.randomUUID(), door: 'Els', duur: 9000, website: '', verjaardagen: vs, ...extra });
+  g.inzending = (vs, extra) => ({ id: crypto.randomUUID(), duur: 9000, website: '', verjaardagen: vs, ...extra });
   g.rijen = () => ctx.rijen_();
   return g;
 };

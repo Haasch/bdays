@@ -13,7 +13,7 @@ var MAX_PER_INZENDING = 15;
 var MAX_INZENDINGEN_PER_UUR = 40;
 var JAREN_VOORUIT = 3; // zoveel komende verjaardagen krijgen een leeftijd in de titel
 var KOLOMMEN = ['Id', 'Inzending', 'Ontvangen', 'Naam', 'Dag', 'Maand', 'Jaar',
-  'Ingevuld door', 'Status', 'Gemaild', 'Token', 'Agenda', 'Event', 'Leeftijd t/m'];
+  'Status', 'Gemaild', 'Token', 'Agenda', 'Event', 'Leeftijd t/m'];
 var STATUS = { NIEUW: 'Nieuw', TOEGEVOEGD: 'Toegevoegd', SAMENGEVOEGD: 'Samengevoegd',
   OVERGESLAGEN: 'Overgeslagen', WEG: 'Niet meer in agenda' };
 
@@ -148,7 +148,6 @@ function controleer_(data) {
   }
   return {
     id: String(data.id),
-    door: naam_(data.door, 'je eigen naam'),
     verjaardagen: lijst.map(function (v) {
       v = v || {};
       var naam = naam_(v.naam, 'de naam');
@@ -191,7 +190,7 @@ function ontvang_(inz) {
     var nu = new Date().toISOString();
     var waarden = inz.verjaardagen.map(function (v) {
       return ['v' + Utilities.getUuid().replace(/-/g, ''), inz.id, nu, v.naam, v.dag, v.maand, v.jaar,
-        inz.door, STATUS.NIEUW, '', token, '', '', ''];
+        STATUS.NIEUW, '', token, '', '', ''];
     });
     var blad = blad_();
     blad.getRange(blad.getLastRow() + 1, 1, waarden.length, KOLOMMEN.length).setValues(waarden);
@@ -203,18 +202,19 @@ function ontvang_(inz) {
 /** Mislukt de mail, dan blijft Gemaild leeg en probeert de dagelijkse taak het opnieuw. */
 function probeerMail_(rijen) {
   try {
-    var door = rijen[0]['Ingevuld door'];
+    var kop = rijen.length === 1 ? 'Er is een nieuwe verjaardag ingevuld:'
+      : 'Er zijn ' + rijen.length + ' nieuwe verjaardagen ingevuld:';
     var link = ScriptApp.getService().getUrl() + '?t=' + rijen[0].Token;
     var regels = rijen.map(function (r) { return r.Naam + ', ' + datumTekst_(r); });
     var onderwerp = rijen.length === 1 ? 'Nieuwe verjaardag: ' + rijen[0].Naam
-      : rijen.length + ' nieuwe verjaardagen van ' + door;
+      : rijen.length + ' nieuwe verjaardagen';
     MailApp.sendEmail({
       to: instelling_('Meldingen naar'),
       subject: onderwerp,
       name: 'Verjaardagverzamelaar',
-      body: door + ' heeft dit ingevuld:\n\n' + regels.join('\n') + '\n\nBekijken en goedkeuren:\n' + link,
+      body: kop + '\n\n' + regels.join('\n') + '\n\nBekijken en goedkeuren:\n' + link,
       htmlBody: '<div style="font:16px/1.5 -apple-system,Helvetica,Arial,sans-serif;color:#222">' +
-        '<p>' + esc_(door) + ' heeft dit ingevuld:</p><p>' +
+        '<p>' + kop + '</p><p>' +
         regels.map(function (r) { return '<b>' + esc_(r) + '</b>'; }).join('<br>') + '</p>' +
         '<p><a href="' + esc_(link) + '" style="display:inline-block;background:#1f4d3a;color:#fff;' +
         'padding:12px 20px;border-radius:8px;text-decoration:none">Bekijken en goedkeuren</a></p></div>'
@@ -286,8 +286,7 @@ function voegSamen_(rij, agenda, eventId) {
 }
 
 function omschrijving_(rij) {
-  return (rij.Jaar ? 'Geboren op ' : 'Jarig op ') + datumTekst_(rij) +
-    '\nDoorgegeven door ' + rij['Ingevuld door'];
+  return (rij.Jaar ? 'Geboren op ' : 'Jarig op ') + datumTekst_(rij);
 }
 
 /**
@@ -419,7 +418,6 @@ function overzicht_(token) {
   var open = rijen.some(function (r) { return r.Status === STATUS.NIEUW; });
   var best = open ? bestaande_() : { items: [], mislukt: [] };
   return {
-    door: rijen[0]['Ingevuld door'],
     mislukt: best.mislukt,
     verjaardagen: rijen.map(function (r) {
       var nieuw = r.Status === STATUS.NIEUW;
@@ -429,7 +427,7 @@ function overzicht_(token) {
         ookIngestuurd: nieuw ? alle.filter(function (a) {
           return a.Id !== r.Id && a.Status === STATUS.NIEUW && a.Dag === r.Dag && a.Maand === r.Maand &&
             vergelijkNamen_(a.Naam, r.Naam);
-        }).map(function (a) { return a.Naam + ', ingevuld door ' + a['Ingevuld door']; }) : []
+        }).map(function (a) { return a.Naam; }) : []
       };
     })
   };
@@ -480,7 +478,6 @@ var KLAAR = { 'Toegevoegd': 'staat in je agenda.', 'Samengevoegd': 'is samengevo
   'Overgeslagen': 'is overgeslagen.', 'Niet meer in agenda': 'is uit je agenda verwijderd.' };
 
 app.appendChild(el('h1', '', 'Verjaardagen goedkeuren'));
-app.appendChild(el('p', 'stil', 'Ingevuld door ' + D.inhoud.door));
 if (D.inhoud.mislukt.length) {
   app.appendChild(el('p', 'let', 'Deze agenda kon ik niet controleren op dubbelen: ' + D.inhoud.mislukt.join(', ')));
 }

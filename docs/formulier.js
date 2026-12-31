@@ -5,7 +5,7 @@
   var URL_ = window.VERJAARDAGEN_URL || '';
   var MAX = 15;
   var $ = function (id) { return document.getElementById(id); };
-  var begin = Date.now(), lijst = [], meldtijd = 0, vorige = { inhoud: '', id: '' };
+  var begin = Date.now(), lijst = [], verstuurd = [], meldtijd = 0, vorige = { inhoud: '', id: '' };
 
   MAANDEN.forEach(function (m, n) { $('maand').add(new Option(m, n + 1)); });
   $('proef').hidden = !!URL_;
@@ -26,10 +26,10 @@
   /** Een voorletter telt niet als achternaam. */
   function heeftAchternaam(achter) { return (achter.match(/\p{L}/gu) || []).length > 1; }
 
-  function bekend() { return lijst.map(function (p) { return p.achter; }).reverse(); }
+  function bekend() { return verstuurd.concat(lijst).map(function (p) { return p.achter; }).reverse(); }
 
   // Keuzelijst met achternamen die al zijn ingevuld, zoals zoeksuggesties. Handig voor een gezin.
-  function keuzelijst(id, bronnen) {
+  function keuzelijst(id) {
     var veld = $(id), tips = $('tip-' + id), actief = -1;
     function dicht() {
       tips.hidden = true; actief = -1;
@@ -46,7 +46,7 @@
     function open() {
       var nu = schoon(id).toLowerCase(), gezien = {};
       // Zoekt aan het begin van elk woord: "vr" vindt ook "de Vries".
-      var namen = bronnen().filter(function (a) {
+      var namen = bekend().filter(function (a) {
         var klein = a.toLowerCase(), nieuw = heeftAchternaam(a) && NAAM.test(a) && !gezien[klein] && klein !== nu && (' ' + klein).indexOf(' ' + nu) >= 0;
         gezien[klein] = true;
         return nieuw;
@@ -122,8 +122,6 @@
 
   function teken() {
     var v = invoer(), l = leeftijd(v);
-    // Met eigen suggesties laten we die van de browser weg, anders staan er twee lijsten.
-    $('doorachter').autocomplete = v.achter || lijst.length ? 'off' : 'family-name';
     kalender(v);
     $('jaarhint').textContent = l ? v.naam + ' ' + l + '.' : 'Weet je het jaar niet of zeg je het liever niet? Laat het dan leeg.';
     bewaar();
@@ -168,7 +166,7 @@
     if (d) { $('melding').append(d); meldtijd = setTimeout(meld, 8000); }
   }
 
-  var PLEK = { voor: 'fout-naam', achter: 'fout-naam', dag: 'fout-datum', maand: 'fout-datum', jaar: 'fout-datum', doorvoor: 'fout-door', doorachter: 'fout-door', '': 'fout-algemeen' };
+  var PLEK = { voor: 'fout-naam', achter: 'fout-naam', dag: 'fout-datum', maand: 'fout-datum', jaar: 'fout-datum', '': 'fout-algemeen' };
   function fout(f) {
     document.querySelectorAll('[aria-invalid]').forEach(function (n) { n.removeAttribute('aria-invalid'); });
     document.querySelectorAll('.fout').forEach(function (n) { n.textContent = ''; });
@@ -180,14 +178,13 @@
 
   // Concept bewaren, zodat een herlaadde pagina niets kwijtraakt.
   function bewaar() {
-    try { sessionStorage.setItem('concept2', JSON.stringify({ l: lijst, v: invoer(), d: [$('doorvoor').value, $('doorachter').value] })); } catch (e) {}
+    try { sessionStorage.setItem('concept3', JSON.stringify({ l: lijst, v: invoer() })); } catch (e) {}
   }
   try {
-    var c = JSON.parse(sessionStorage.getItem('concept2'));
+    var c = JSON.parse(sessionStorage.getItem('concept3'));
     if (c) {
       lijst = c.l;
       ['voor', 'achter', 'dag', 'maand', 'jaar'].forEach(function (id) { $(id).value = c.v[id]; });
-      $('doorvoor').value = c.d[0]; $('doorachter').value = c.d[1];
     }
   } catch (e) {}
 
@@ -210,22 +207,17 @@
       if (fout(controleer(v))) return;
       alles.push(v);
     }
-    var voor = schoon('doorvoor'), achter = schoon('doorachter'), door = voor + ' ' + achter;
-    if (!voor) return void fout(['doorvoor', 'Vul je eigen naam in.']);
-    if (!NAAM.test(voor)) return void fout(['doorvoor', 'Gebruik voor je naam alleen letters.']);
-    if (achter && !NAAM.test(achter)) return void fout(['doorachter', 'Gebruik voor je naam alleen letters.']);
-    if (!heeftAchternaam(achter)) return void fout(['doorachter', 'Vul ook je achternaam in, dan weet ik wie je bent.']);
     fout(null);
 
     // Zelfde inhoud houdt hetzelfde id: opnieuw versturen geeft dan geen dubbele.
-    var inhoud = JSON.stringify([door, alles]);
+    var inhoud = JSON.stringify(alles);
     if (inhoud !== vorige.inhoud) vorige = { inhoud: inhoud, id: crypto.randomUUID() };
 
     bezig(true);
     // De server weigert alles onder 2 seconden als bot. Een snelle bezoeker wacht dus even.
     new Promise(function (ok) { setTimeout(ok, Math.max(0, begin + 2100 - Date.now())); })
       .then(function () {
-        return verstuur({ id: vorige.id, door: door,
+        return verstuur({ id: vorige.id,
           verjaardagen: alles.map(function (p) { return { naam: p.naam, dag: p.dag, maand: p.maand, jaar: p.jaar }; }), website: $('controle').value,
           duur: Date.now() - begin });
       })
@@ -251,7 +243,7 @@
   function klaar(alles) {
     $('klaartekst').textContent = 'Dank je wel, ' + (alles.length === 1 ? 'de verjaardag van ' + alles[0].naam + ' staat genoteerd!'
       : 'de ' + alles.length + ' verjaardagen staan genoteerd!');
-    lijst = []; vorige = { inhoud: '', id: '' };
+    verstuurd = verstuurd.concat(alles); lijst = []; vorige = { inhoud: '', id: '' };
     wis(); tekenLijst(); teken();
     kalender(alles[alles.length - 1]);
     $('form').hidden = true;
@@ -270,8 +262,7 @@
     $('voor').focus();
   };
 
-  keuzelijst('achter', function () { return bekend().concat(schoon('doorachter')); });
-  keuzelijst('doorachter', function () { return [schoon('achter')].concat(bekend()); });
+  keuzelijst('achter');
   tekenLijst();
   teken();
 })();

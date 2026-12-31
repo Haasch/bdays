@@ -112,7 +112,7 @@ test('namen vergelijken', () => {
 test('zelfde persoon via twee mensen', () => {
   const g = start(); een(g, jan);
   const r = een(g, { ...jan, naam: 'Jan' });
-  assert.deepEqual([...g.s.overzicht_(r.Token).verjaardagen[0].ookIngestuurd], ['Jan de Vries, ingevuld door Els']);
+  assert.deepEqual([...g.s.overzicht_(r.Token).verjaardagen[0].ookIngestuurd], ['Jan de Vries']);
 });
 
 test('overslaan zet niets in de agenda, foute link doet niets', () => {
