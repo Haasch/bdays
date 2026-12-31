@@ -4,73 +4,83 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robberts verjaardagskalender</title>
-<meta name="claude:search" content="Dutch birthday form styled as a paper wall calendar under party bunting on yellow. Visitors enter a name, a date of birth with optional year and their own name, see it handwritten on the calendar, can add several people and send them in. A birthday collector or sign-up form.">
-<meta name="description" content="Zet je verjaardag op mijn kalender, dan vergeet ik hem niet meer.">
+<meta name="claude:search" content="Dutch birthday form in one white card under party bunting in five colors, light by day and dark by night. Visitors enter a name, a date of birth with optional year and their own name, can add several people and send them in. The thank you screen shows a cake whose candles are blown out, with confetti. A birthday collector or sign-up form.">
+<meta name="description" content="Zet je verjaardag in mijn agenda, dan vergeet ik hem niet meer.">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#ffd23f">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e11" media="(prefers-color-scheme: dark)">
 <meta property="og:title" content="Robberts verjaardagskalender">
-<meta property="og:description" content="Zet je verjaardag op mijn kalender, dan vergeet ik hem niet meer.">
+<meta property="og:description" content="Zet je verjaardag in mijn agenda, dan vergeet ik hem niet meer.">
 <meta property="og:image" content="https://bdays.studiohazenberg.nl/voorbeeld.png">
 <meta property="og:url" content="https://bdays.studiohazenberg.nl/">
 <meta property="og:locale" content="nl_NL">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23d62839' d='M2 5h28L16 29z'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='12 26 96 84'%3E%3Cpath stroke='%2385858f' stroke-width='3' d='M46 34v-7M60 34v-7M74 34v-7'/%3E%3Cpath fill='%238ee2b3' d='M43 32h6v20h-6z'/%3E%3Cpath fill='%23ff7fbb' d='M57 32h6v20h-6z'/%3E%3Cpath fill='%2393d1ff' d='M71 32h6v20h-6zM12 102h96v7H12z'/%3E%3Cpath fill='%23bba6ff' d='M34 74V56q0-6 6-6h40q6 0 6 6v18z'/%3E%3Cpath fill='%23ffd54a' d='M22 102V80q0-6 6-6h64q6 0 6 6v22z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="stijl.css">
 </head>
 <body>
-<svg class="slinger" viewBox="0 0 800 92" preserveAspectRatio="xMidYMin slice" aria-hidden="true"></svg>
+<svg id="slinger" class="slinger" aria-hidden="true"></svg>
+<canvas id="confetti" class="confetti" aria-hidden="true"></canvas>
 <main>
-  <header>
-    <h1>Zet je verjaardag op mijn kalender</h1>
-    <p>Hoi, ik ben Robbert. Ik wil geen verjaardag meer vergeten. Vul die van jezelf in, of van iemand die ik ook ken.</p>
-  </header>
-
   <p id="proef" class="proef" hidden>Dit is een voorbeeld. Er wordt niets verstuurd.</p>
 
-  <form id="form" class="blad" novalidate>
-    <div class="ringen" aria-hidden="true"></div>
-    <div class="kop" aria-hidden="true"><span id="maandkop"></span></div>
-    <ul id="lijst" aria-label="Al op de kalender"></ul>
-    <div class="regel" aria-hidden="true"><b id="r-dag"></b><span id="r-naam"></span><i id="r-leeftijd"></i></div>
+  <div class="kaart">
+    <form id="form" class="formulier" novalidate>
+      <header>
+        <h1>Zet je verjaardag in mijn agenda</h1>
+        <p>Robbert hier! Jouw verjaardag is te belangrijk om te vergeten. Vul die van jezelf in, van je gezinsleden of van iemand die we allebei kennen.</p>
+      </header>
 
-    <div class="velden">
+      <ul id="lijst" class="lijst" aria-label="Al ingevuld" hidden></ul>
+
       <div class="veld">
         <label for="naam">Wie is er jarig?</label>
-        <input id="naam" maxlength="60" autocomplete="off" autocapitalize="words" placeholder="Voor- en achternaam">
+        <input id="naam" maxlength="60" autocomplete="off" autocapitalize="words" placeholder="Voor- en achternaam" aria-describedby="fout-naam">
+        <p id="fout-naam" class="fout" role="alert"></p>
       </div>
-      <fieldset>
+
+      <fieldset class="veld">
         <legend>Geboortedatum</legend>
         <div class="datum">
-          <div><label for="dag">Dag</label><input id="dag" inputmode="numeric" maxlength="2" autocomplete="off"></div>
-          <div><label for="maand">Maand</label><select id="maand"><option value="">Kies</option></select></div>
-          <div><label for="jaar">Jaar</label><input id="jaar" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="jaarhint"></div>
+          <input id="dag" aria-label="Dag" placeholder="Dag" inputmode="numeric" maxlength="2" autocomplete="off" aria-describedby="fout-datum">
+          <select id="maand" aria-label="Maand" aria-describedby="fout-datum"><option value="">Maand</option></select>
+          <input id="jaar" aria-label="Jaar" placeholder="Jaar" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="fout-datum jaarhint">
         </div>
-        <p id="jaarhint" class="hint">Weet je het jaar niet? Laat het dan leeg.</p>
+        <p id="fout-datum" class="fout" role="alert"></p>
+        <p id="jaarhint" class="hint"></p>
       </fieldset>
-      <button type="button" id="nog" class="tweede">Nog iemand toevoegen</button>
-      <div class="veld scheiding">
+
+      <button type="button" id="nog" class="tweede">Nog een verjaardag toevoegen</button>
+
+      <div class="veld">
         <label for="door">Wie ben jij?</label>
-        <input id="door" maxlength="60" autocomplete="name" autocapitalize="words" aria-describedby="doorhint">
+        <input id="door" maxlength="60" autocomplete="name" autocapitalize="words" placeholder="Je eigen naam" aria-describedby="fout-door doorhint">
+        <p id="fout-door" class="fout" role="alert"></p>
         <p id="doorhint" class="hint">Zo weet ik van wie het komt.</p>
       </div>
+
       <div class="val" aria-hidden="true"><label>Niet invullen <input id="controle" tabindex="-1" autocomplete="off"></label></div>
-      <p id="fout" class="fout" role="alert"></p>
-      <button type="submit" id="stuur">Versturen</button>
+      <p id="fout-algemeen" class="fout" role="alert"></p>
+      <button type="submit" id="stuur" class="hoofd">Versturen</button>
+    </form>
+
+    <section id="klaar" class="klaar" aria-labelledby="klaartitel" hidden>
+      <div id="taart" class="taart" aria-hidden="true"></div>
+      <h1 id="klaartitel" tabindex="-1">Je bent een topper!</h1>
+      <p id="klaartekst"></p>
+      <button type="button" id="opnieuw" class="hoofd">Nog een verjaardag toevoegen</button>
+    </section>
+
+    <div class="kalender" aria-hidden="true">
+      <div class="blad"><b id="k-maand"></b><strong id="k-dag"></strong><span id="k-naam"></span><i id="k-leeftijd"></i></div>
     </div>
-  </form>
+  </div>
 
-  <section id="klaar" class="blad klaar" tabindex="-1" hidden>
-    <div class="ringen" aria-hidden="true"></div>
-    <h2>Dank je wel!</h2>
-    <p id="klaartekst"></p>
-    <button type="button" id="opnieuw" class="tweede">Nog een verjaardag invullen</button>
-  </section>
-
-  <footer>
-    <p>Alleen ik zie wat je invult. Ik bewaar het in mijn eigen Google-account en gebruik het alleen voor mijn kalender. Wil je iets laten weghalen? Stuur me een berichtje.</p>
-    <p><a href="https://studiohazenberg.nl">studiohazenberg.nl</a></p>
-  </footer>
+  <p class="privacy">Alleen ik zie wat je invult. Ik bewaar het in mijn eigen Google-account en gebruik het alleen voor mijn agenda.</p>
 </main>
+<div id="melding" class="melding" role="status"></div>
 <script src="config.js"></script>
+<script src="feest.js"></script>
 <script src="formulier.js"></script>
 </body>
 </html>

@@ -5,17 +5,7 @@
   var URL_ = window.VERJAARDAGEN_URL || '';
   var MAX = 15;
   var $ = function (id) { return document.getElementById(id); };
-  var begin = Date.now(), lijst = [], vorige = { inhoud: '', id: '' };
-
-  // Slinger
-  var kleuren = ['#d62839', '#fff', '#1f5fbf'], vlaggen = '';
-  for (var i = 0; i < 16; i++) {
-    var y = function (x) { return 6 + 30 * Math.sin(Math.PI * ((x % 400) / 400)); };
-    var x1 = i * 50 + 5, x2 = i * 50 + 45, y1 = y(x1), y2 = y(x2);
-    vlaggen += '<path fill="' + kleuren[i % 3] + '" d="M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2 +
-      'L' + (i * 50 + 25) + ' ' + ((y1 + y2) / 2 + 46) + 'z"/>';
-  }
-  document.querySelector('.slinger').innerHTML = vlaggen;
+  var begin = Date.now(), lijst = [], meldtijd = 0, vorige = { inhoud: '', id: '' };
 
   MAANDEN.forEach(function (m, n) { $('maand').add(new Option(m, n + 1)); });
   $('proef').hidden = !!URL_;
@@ -52,35 +42,68 @@
     return j > +v.jaar ? 'wordt ' + (j - v.jaar) : '';
   }
 
+  function hoofdletter(t) { return t[0].toUpperCase() + t.slice(1); }
+
+  /** Het kalenderblad naast het formulier, alleen zichtbaar op een breed scherm. */
+  function kalender(v) {
+    var nu = new Date();
+    $('k-maand').textContent = hoofdletter(MAANDEN[(v.maand || nu.getMonth() + 1) - 1]);
+    $('k-dag').textContent = /^\d{1,2}$/.test(v.dag) ? +v.dag : nu.getDate();
+    $('k-naam').textContent = v.naam || 'Wie is er jarig?';
+    $('k-leeftijd').textContent = leeftijd(v);
+  }
+
   function teken() {
-    var v = invoer(), m = MAANDEN[(v.maand || new Date().getMonth() + 1) - 1];
-    $('maandkop').textContent = m[0].toUpperCase() + m.slice(1);
-    $('r-dag').textContent = /^\d{1,2}$/.test(v.dag) ? +v.dag : '?';
-    $('r-naam').textContent = v.naam || 'Wie is er jarig?';
-    $('r-naam').className = v.naam ? '' : 'leeg';
-    $('r-leeftijd').textContent = leeftijd(v);
+    var v = invoer(), l = leeftijd(v);
+    kalender(v);
+    $('jaarhint').textContent = l ? v.naam + ' ' + l + '.' : 'Weet je het jaar niet of zeg je het liever niet? Laat het dan leeg.';
     bewaar();
+  }
+
+  function maak(soort, klas, tekst) {
+    var n = document.createElement(soort);
+    if (klas) n.className = klas;
+    if (tekst) n.textContent = tekst;
+    return n;
   }
 
   function tekenLijst() {
     $('lijst').textContent = '';
+    $('lijst').hidden = !lijst.length;
     lijst.forEach(function (v, n) {
-      var li = document.createElement('li'), b = document.createElement('b'),
-        s = document.createElement('span'), k = document.createElement('button');
-      b.textContent = +v.dag + ' ' + MAANDEN[v.maand - 1].slice(0, 3);
-      s.textContent = v.naam;
+      var li = maak('li'), t = maak('div'), k = maak('button', 'weg'), l = leeftijd(v);
+      t.append(maak('b', '', v.naam), maak('small', '', +v.dag + ' ' + MAANDEN[v.maand - 1] + (v.jaar ? ' ' + v.jaar : '') + (l ? ', ' + l : '')));
       k.type = 'button';
-      k.textContent = 'Weghalen';
       k.setAttribute('aria-label', v.naam + ' weghalen');
-      k.onclick = function () { lijst.splice(n, 1); tekenLijst(); teken(); $('naam').focus(); };
-      li.append(b, s, k);
+      k.innerHTML = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>';
+      k.onclick = function () { haalWeg(n); };
+      var r = maak('span', 'rondje', v.naam.replace(/^['’]/, '')[0].toUpperCase());
+      r.setAttribute('aria-hidden', 'true');
+      li.append(r, t, k);
       $('lijst').append(li);
     });
   }
 
+  function haalWeg(n) {
+    var oud = lijst.slice(), weg = lijst[n];
+    lijst.splice(n, 1); tekenLijst(); teken(); $('naam').focus({ preventScroll: true });
+    var d = maak('div', '', ''), k = maak('button', '', 'Zet terug');
+    k.type = 'button';
+    k.onclick = function () { lijst = oud; tekenLijst(); teken(); meld(); };
+    d.append(maak('span', '', weg.naam + ' is weggehaald.'), k);
+    meld(d);
+  }
+  function meld(d) {
+    clearTimeout(meldtijd);
+    $('melding').textContent = '';
+    if (d) { $('melding').append(d); meldtijd = setTimeout(meld, 8000); }
+  }
+
+  var PLEK = { naam: 'fout-naam', dag: 'fout-datum', maand: 'fout-datum', jaar: 'fout-datum', door: 'fout-door', '': 'fout-algemeen' };
   function fout(f) {
     document.querySelectorAll('[aria-invalid]').forEach(function (n) { n.removeAttribute('aria-invalid'); });
-    $('fout').textContent = f ? f[1] : '';
+    document.querySelectorAll('.fout').forEach(function (n) { n.textContent = ''; });
+    if (f) $(PLEK[f[0]]).textContent = f[1];
     if (f && f[0]) { $(f[0]).setAttribute('aria-invalid', 'true'); $(f[0]).focus(); }
     return !!f;
   }
@@ -99,12 +122,13 @@
     }
   } catch (e) {}
 
-  $('form').addEventListener('input', function () { if ($('fout').textContent) fout(null); teken(); });
+  $('form').addEventListener('input', function () { fout(null); teken(); });
 
   $('nog').onclick = function () {
     var v = invoer();
     if (fout(controleer(v))) return;
     if (lijst.length >= MAX - 1) return fout(['', 'Verstuur deze eerst. Daarna kun je er meer invullen.']);
+    meld();
     lijst.push(v);
     wis(); tekenLijst(); teken();
     $('naam').focus();
@@ -149,22 +173,28 @@
   }
   function bezig(ja) {
     $('stuur').disabled = $('nog').disabled = ja;
+    if (ja) meld();
     $('stuur').textContent = ja ? 'Versturen...' : 'Versturen';
   }
   function klaar(alles) {
-    $('klaartekst').textContent = !URL_ ? 'Dit was een voorbeeld. Er is niets verstuurd.'
-      : alles.length === 1 ? 'De verjaardag van ' + alles[0].naam + ' is binnen.'
-        : 'De ' + alles.length + ' verjaardagen zijn binnen.';
+    $('klaartekst').textContent = 'Dank je wel, ' + (alles.length === 1 ? 'de verjaardag van ' + alles[0].naam + ' staat genoteerd!'
+      : 'de ' + alles.length + ' verjaardagen staan genoteerd!');
     lijst = []; vorige = { inhoud: '', id: '' };
     wis(); tekenLijst(); teken();
+    kalender(alles[alles.length - 1]);
     $('form').hidden = true;
     $('klaar').hidden = false;
-    $('klaar').focus();
+    scrollTo(0, 0);
+    $('klaartitel').focus({ preventScroll: true });
+    Feest.vier();
   }
   $('opnieuw').onclick = function () {
     begin = Date.now();
+    Feest.stop();
     $('klaar').hidden = true;
     $('form').hidden = false;
+    teken();
+    scrollTo(0, 0);
     $('naam').focus();
   };
 
