@@ -18,11 +18,11 @@ http.createServer(async (q, a) => {
   if (u.pathname === '/exec' && q.method === 'POST') return stuur('application/json', JSON.stringify(g.post(body)));
   if (u.pathname === '/exec') return stuur('text/html', run + g.s.doGet({ parameter: Object.fromEntries(u.searchParams) }).inhoud);
   if (u.pathname === '/beslis') { let r; try { r = g.s.beslis(...JSON.parse(body)); } catch (e) { r = { fout: e.message }; } return stuur('application/json', JSON.stringify(r)); }
-  if (u.pathname === '/code') return stuur('text/plain', g.s.instelling_('Linkcode'));
+  if (u.pathname === '/zetcode') { g.bladen.Instellingen.d.find((r) => r[0] === 'Linkcode')[1] = u.search.slice(1); return stuur('text/plain', 'ok'); }
   if (u.pathname === '/mails') return stuur('application/json', JSON.stringify(g.mails));
   if (u.pathname === '/agenda') return stuur('application/json', JSON.stringify(g.agendas));
   if (u.pathname === '/config.js') return stuur('text/javascript', "window.VERJAARDAGEN_URL='/exec'");
   const p = path.join(__dirname, '../docs', path.normalize(u.pathname === '/' ? '/index.html' : u.pathname));
   if (!fs.existsSync(p)) { a.statusCode = 404; return a.end(); }
   stuur(types[path.extname(p)] || 'text/plain', fs.readFileSync(p));
-}).listen(POORT, () => console.log('http://localhost:' + POORT + '/#' + g.s.instelling_('Linkcode')));
+}).listen(POORT, () => console.log('http://localhost:' + POORT));

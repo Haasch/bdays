@@ -41,19 +41,15 @@ function installeren() {
   if (!inst) {
     var test = Calendar.Calendars.insert({ summary: 'Verjaardagen (test)', timeZone: TZ });
     inst = boek.insertSheet('Instellingen');
-    inst.getRange(1, 1, 3, 2).setValues([
+    inst.getRange(1, 1, 4, 2).setValues([
       ['Instelling', 'Waarde'],
       ['Agenda', 'Verjaardagen (test) [' + test.id + ']'],
-      ['Meldingen naar', ik]
+      ['Meldingen naar', ik],
+      ['Linkcode', ''] // leeg is uit, zie README
     ]);
     inst.getRange(1, 1, 1, 2).setFontWeight('bold');
     inst.setColumnWidth(1, 160);
     inst.setColumnWidth(2, 520);
-  }
-  // Geheime code in de link. Verander hem in de sheet en oude links werken niet meer.
-  if (!instelling_('Linkcode')) {
-    inst.getRange(inst.getLastRow() + 1, 1, 1, 2).setValues([
-      ['Linkcode', 'v' + Utilities.getUuid().replace(/-/g, '').slice(0, 15)]]);
   }
   // Keuzelijst met alle agenda's waarin je mag schrijven.
   var keuzes = agendas_().filter(function (a) { return a.schrijfbaar; })
@@ -67,7 +63,6 @@ function installeren() {
   if (!heeftTrigger) ScriptApp.newTrigger('dagelijks').timeBased().everyDays(1).atHour(6).create();
 
   Logger.log('Klaar. Je spreadsheet: ' + boek.getUrl());
-  Logger.log('Zet dit achter het adres van je formulier als je de link deelt: /#' + instelling_('Linkcode'));
   Logger.log('Gevonden agenda\'s:\n' + keuzes.join('\n'));
 }
 
@@ -81,9 +76,9 @@ function doPost(e) {
     var data;
     try { data = JSON.parse(ruw); } catch (x) { throw fout_('Ongeldige inzending.'); }
     if (!data || typeof data !== 'object') throw fout_('Ongeldige inzending.');
-    // Zonder de code uit de gedeelde link komt er niets binnen, ook niet buiten het formulier om.
-    var code = String(instelling_('Linkcode')).trim();
-    if (!code || data.code !== code) throw fout_('Deze link werkt niet meer. Vraag mij om de nieuwe link.');
+    // Staat er een linkcode in de sheet, dan komt er zonder die code niets binnen.
+    var code = kaal_(instelling_('Linkcode'));
+    if (code && kaal_(data.code) !== code) throw fout_('Deze link werkt niet meer. Vraag mij om de nieuwe link.');
     // Verborgen veld en invultijd: bots krijgen een nette ok, maar er gebeurt niets.
     if (data.website || !(Number(data.duur) >= 2000)) return json_({ ok: true });
     ontvang_(controleer_(data));
@@ -568,6 +563,8 @@ function bewaar_(r) {
   blad_().getRange(r._rij, 1, 1, KOLOMMEN.length)
     .setValues([KOLOMMEN.map(function (k) { return r[k]; })]);
 }
+
+function kaal_(code) { return String(code == null ? '' : code).trim().toLowerCase(); }
 
 function instelling_(naam) {
   var id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');

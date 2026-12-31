@@ -4,9 +4,8 @@ declare global { interface Window { VERJAARDAGEN_URL?: string } }
 const URL_ = window.VERJAARDAGEN_URL ?? ""
 export const VOORBEELD = !URL_
 
-// De geheime code staat achter het # in de gedeelde link. Dat deel gaat niet mee naar GitHub.
+// Staat er een linkcode aan, dan staat die achter het # in de gedeelde link.
 const code = location.hash.slice(1)
-export const LINK_COMPLEET = VOORBEELD || !!code
 addEventListener("hashchange", () => location.reload())
 
 let vorige = { inhoud: "", id: "" }

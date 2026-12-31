@@ -14,7 +14,7 @@ const kinderen = []
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined }) })
 after(async () => { kinderen.forEach((k) => k.kill()); await browser?.close() })
 
-async function open(opties, metCode = true) {
+async function open(opties) {
   const url = `http://localhost:${++poort}/`
   const kind = spawn(process.execPath, [server], { env: { ...process.env, POORT: poort }, stdio: ["ignore", "pipe", "inherit"] })
   kinderen.push(kind)
@@ -23,8 +23,7 @@ async function open(opties, metCode = true) {
   p.setDefaultTimeout(8000)
   p.on("pageerror", (e) => fouten.push(e.message))
   p.on("console", (m) => m.type() === "error" && fouten.push(m.text()))
-  const code = await (await p.request.get(url + "code")).text()
-  await p.goto(metCode ? `${url}#${code}` : url)
+  await p.goto(url)
   await p.evaluate(() => document.fonts.ready)
   const naam = async (voor, achter) => { await p.fill("#voor", voor); await p.fill("#achter", achter) }
   const vul = async (voor, achter, dag, maand, jaar = "") => {
@@ -134,14 +133,16 @@ test("keuzelijst met eerdere achternamen", async () => {
   assert.deepEqual(f.fouten, [])
 })
 
-test("zonder of met een foute code kun je niets insturen", async () => {
-  const f = await open(telefoon, false), { p } = f
-  await p.waitForSelector("#geenlink"); assert.equal(await p.locator("#form").count(), 0); await f.beeld("geenlink")
-  await p.goto(f.url + "#gok"); await p.waitForSelector("#form")
+test("met een linkcode aan werkt alleen de volledige link", async () => {
+  const f = await open(telefoon), { p } = f
+  await p.request.get(f.url + "zetcode?Slinger")
   await f.vul("Noor", "Vos", "1", "2"); await p.click("#stuur")
   await f.is("#fout-algemeen", "Deze link werkt niet meer. Vraag mij om de nieuwe link.")
   assert.equal((await f.mails()).length, 0)
-  const robots = await p.locator("meta[name=robots]").getAttribute("content"); assert.match(robots, /noindex/)
+  await p.goto(f.url + "#slinger"); await p.waitForFunction(() => document.querySelector("#voor")?.value === "Noor")
+  await p.click("#stuur"); await p.waitForSelector("#klaar")
+  assert.equal((await f.mails()).length, 1)
+  assert.match(await p.locator("meta[name=robots]").getAttribute("content"), /noindex/)
   assert.deepEqual(f.fouten, [])
 })
 

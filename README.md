@@ -59,13 +59,12 @@ Plak de nieuwe code en kies Implementeren, Implementaties beheren, potlood, Nieu
 
 ## De link delen en spam
 
-Deel het adres altijd met de geheime code erachter: `https://jouwadres/#code`. De code staat in de spreadsheet, tabblad Instellingen, bij Linkcode. Zet hem nooit in deze repository.
-
-- Zonder de juiste code komt er niets binnen: geen mail, geen rij in de spreadsheet.
-- Komt de link bij de verkeerde terecht, verander dan de code in de spreadsheet. Oude links werken dan meteen niet meer.
-- Met de goede code kunnen er hooguit 40 inzendingen per uur en 80 per dag binnenkomen.
+- Eenvoudige bots worden herkend en genegeerd.
+- Er kunnen hooguit 40 inzendingen per uur en 80 per dag binnenkomen.
 - Er komt nooit iets in je agenda zonder jouw goedkeuring.
 - Het formulier vraagt zoekmachines om het niet te tonen. Zet geen robots.txt met een verbod neer, want dan lezen ze dat verzoek niet.
+
+Komt er toch spam? Typ dan in de spreadsheet, tabblad Instellingen, een woord achter Linkcode. Vanaf dat moment werkt alleen de link met dat woord erachter: `https://jouwadres/#woord`. Hoofdletters maken niet uit. Maak het vak leeg om het weer uit te zetten. Zet het woord nooit in deze repository.
 
 ## Automatisch bijwerken
 

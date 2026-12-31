@@ -48,21 +48,19 @@ test('er zit een grens op het aantal inzendingen per uur', () => {
   g.nu += 3700e3; een(g, jan);
 });
 
-test('zonder de code uit de link komt er niets binnen', () => {
-  const g = start(), code = g.s.instelling_('Linkcode');
-  assert.match(code, /^v[0-9a-f]{15}$/);
-  for (const c of [undefined, '', null, 0, true, [code], code.slice(1), code.toUpperCase(), 'gok']) {
+test('linkcode staat uit en is aan te zetten in de sheet', () => {
+  const g = start(), rij = g.bladen.Instellingen.d.find((r) => r[0] === 'Linkcode');
+  assert.equal(g.post(g.inzending([jan])).ok, true);
+  rij[1] = 'Slinger';
+  for (const c of [undefined, '', null, 0, true, 'gok', 'slinge']) {
     assert.match(g.post(g.inzending([jan], { code: c })).fout, /Vraag mij om de nieuwe link/);
   }
-  assert.equal(g.rijen().length, 0); assert.equal(g.mails.length, 0);
-  g.s.installeren(); assert.equal(g.s.instelling_('Linkcode'), code);
-  const rij = g.bladen.Instellingen.d.find((r) => r[0] === 'Linkcode');
-  rij[1] = 'nieuwe-code'; assert.equal(g.post(g.inzending([jan], { code })).ok, false);
-  assert.equal(g.post(g.inzending([jan], { code: 'nieuwe-code' })).ok, true);
-  rij[1] = ''; assert.equal(g.post(g.inzending([jan], { code: '' })).ok, false);
+  assert.equal(g.rijen().length, 1); assert.equal(g.mails.length, 1);
+  g.s.installeren(); assert.equal(rij[1], 'Slinger');
+  assert.equal(g.post(g.inzending([jan], { code: ' slinger' })).ok, true);
 });
 
-test('iemand met de link kan hooguit 80 mails per dag veroorzaken', () => {
+test('spam geeft hooguit 80 mails per dag en niets in de agenda', () => {
   const g = start();
   for (let uur = 0; uur < 5; uur++) { for (let i = 0; i < 45; i++) g.post(g.inzending([jan])); g.nu += 3700e3; }
   assert.equal(g.mails.length, 80);

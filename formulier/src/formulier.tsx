@@ -14,7 +14,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { stopFeest, vierFeest } from "@/feest"
 import { cn } from "@/lib/utils"
 import { controleer, datum, isLeeg, leeftijd, LEEG, MAANDEN, MAX, naam, schoon, suggesties, type Fout, type Veld, type Verjaardag } from "@/verjaardag"
-import { LINK_COMPLEET, vergeetId, verstuur, VOORBEELD } from "@/verstuur"
+import { vergeetId, verstuur, VOORBEELD } from "@/verstuur"
 
 const CONCEPT = "concept4"
 const KLEUREN = ["bg-sun text-sun-text", "bg-mint text-mint-text", "bg-violet text-violet-text"]
@@ -91,21 +91,7 @@ function Bedankt({ alles, opnieuw }: { alles: Verjaardag[]; opnieuw: () => void 
   )
 }
 
-/** Zonder de code uit de gedeelde link kun je niets insturen. */
-function LinkNietCompleet() {
-  return (
-    <main className="mx-auto flex w-full max-w-120 flex-1 flex-col justify-center px-4 pb-20">
-      <Card id="geenlink" className="gap-2 px-6 py-7 text-center">
-        <h1 className="text-2xl/[30px] font-semibold tracking-[-.02em] text-heading">Deze link is niet compleet</h1>
-        <p>Vraag mij om de hele link, dan kun je je verjaardag invullen.</p>
-      </Card>
-    </main>
-  )
-}
-
-export const Formulier = () => (LINK_COMPLEET ? <Invullen /> : <LinkNietCompleet />)
-
-function Invullen() {
+export function Formulier() {
   const [start] = React.useState(leesConcept)
   const [v, setV] = React.useState(start.v)
   const [lijst, setLijst] = React.useState(start.lijst)
