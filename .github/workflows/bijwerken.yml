@@ -1,0 +1,101 @@
+# Werkt elke maand de pakketten van het formulier bij.
+# Slagen de tests, dan gaat de nieuwe versie live. Anders blijft de oude staan.
+# In beide gevallen krijgt de eigenaar een melding via een issue.
+name: Pakketten bijwerken
+on:
+  schedule:
+    - cron: "17 7 1 * *"
+  workflow_dispatch:
+permissions: {}
+concurrency: bijwerken
+
+jobs:
+  # Draait code van anderen, dus zonder schrijfrechten.
+  bouwen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      veranderd: ${{ steps.nieuw.outputs.veranderd }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: main, persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - id: nieuw
+        working-directory: formulier
+        run: |
+          npm ci --ignore-scripts
+          node bijwerken.mjs
+      - uses: actions/upload-artifact@v4
+        with: { name: bericht, path: formulier/bericht.md }
+      - if: steps.nieuw.outputs.veranderd == 'ja'
+        working-directory: formulier
+        run: |
+          npx playwright install --with-deps chromium-headless-shell
+          npm run build
+          npm test
+      - if: steps.nieuw.outputs.veranderd == 'ja'
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultaat
+          path: |
+            docs
+            formulier/package.json
+            formulier/package-lock.json
+
+  # Heeft wel schrijfrechten, maar draait geen code van anderen.
+  plaatsen:
+    needs: bouwen
+    if: ${{ !cancelled() && (needs.bouwen.result == 'failure' || needs.bouwen.outputs.veranderd == 'ja') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      GELUKT: ${{ needs.bouwen.result == 'success' }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: main }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: bericht, path: /tmp/bericht }
+      - if: env.GELUKT == 'true'
+        run: rm -rf docs
+      - if: env.GELUKT == 'true'
+        uses: actions/download-artifact@v4
+        with: { name: resultaat }
+      - id: live
+        if: env.GELUKT == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A docs formulier/package.json formulier/package-lock.json
+          git commit -m "Pakketten van het formulier bijgewerkt"
+          git push origin HEAD:main
+          # Een push vanuit een workflow start Pages niet vanzelf.
+          gh api -X POST "repos/$GH_REPO/pages/builds"
+      - if: ${{ !cancelled() }}
+        env:
+          LIVE: ${{ steps.live.outcome }}
+        run: |
+          touch bericht.txt
+          if [ "$LIVE" = success ]; then
+            titel="Formulier bijgewerkt"
+            kop="De pakketten van het formulier zijn bijgewerkt. Alle tests slaagden en de nieuwe versie staat live. Je hoeft niets te doen."
+          else
+            titel="Formulier bijwerken lukte niet"
+            kop="Het bijwerken van de pakketten lukte niet helemaal. Kijk of het formulier nog werkt en laat Claude naar deze melding kijken."
+            if [ "$GELUKT" != true ]; then
+              kop="Het bijwerken van de pakketten is gestopt, omdat een stap of test mislukte. Het formulier zelf is niet veranderd. Laat Claude naar deze melding kijken."
+            fi
+          fi
+          { echo "@$GITHUB_REPOSITORY_OWNER $kop"; echo; cat /tmp/bericht/bericht.md 2>/dev/null || true; echo; echo "[Bekijk wat er is gedaan]($RUN)"; } > bericht.txt
+          url=$(gh issue create --title "$titel" --body-file bericht.txt)
+          if [ "$LIVE" = success ]; then gh issue close "$url"; fi

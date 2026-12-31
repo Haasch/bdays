@@ -2,9 +2,12 @@
 
 Vrienden en familie vullen een verjaardag in. Jij krijgt een mail, keurt die goed en de verjaardag staat elk jaar in de agenda.
 
-- `docs/` is het formulier (GitHub Pages).
+- `formulier/` is het formulier: React met shadcn/ui.
+- `docs/` is het gebouwde formulier (GitHub Pages). Wijzig hier niets, het wordt steeds overschreven.
 - `apps-script/Code.gs` bewaart, mailt en vult de agenda (Google Apps Script).
-- `test/` bootst Google na. Testen: `node --test test/code.test.js`. Uitproberen: `node test/server.js`.
+- `test/` bootst Google na. Uitproberen: `node test/server.js`.
+
+Bouwen en testen, in de map `formulier/`: `npm ci`, `npx playwright install chromium`, `npm run build` en `npm test`.
 
 Zet nooit verjaardagen in deze repository. Ze staan alleen in de privé Google Sheet.
 
@@ -36,7 +39,7 @@ In het logboek onderaan staat de link naar je spreadsheet en een lijst van je ag
 4. Wie heeft toegang: Iedereen. Zo kunnen vrienden zonder Google-account ook insturen.
 5. Klik op Implementeren en kopieer de link die eindigt op /exec.
 
-Die link komt in `docs/config.js`.
+Die link komt in `formulier/public/config.js`. Daarna opnieuw bouwen.
 
 ### 4. Zet het formulier online
 
@@ -53,6 +56,12 @@ Stuur zelf een verjaardag in, open de mail en keur goed. Kijk of hij ook in Outl
 ## Code wijzigen
 
 Plak de nieuwe code en kies Implementeren, Implementaties beheren, potlood, Nieuwe versie. Maak geen nieuwe implementatie, want dan verandert de link.
+
+## Automatisch bijwerken
+
+Op de eerste dag van de maand werkt GitHub de pakketten van het formulier bij (`.github/workflows/bijwerken.yml`). Slagen alle tests, dan gaat de nieuwe versie live. Mislukt er iets, dan blijft de oude staan. Je krijgt in beide gevallen een melding van GitHub. Nieuwe hoofdversies gaan niet vanzelf, die staan in de melding. Zelf starten kan bij Actions, Pakketten bijwerken, Run workflow.
+
+De onderdelen in `formulier/src/components/ui/` zijn kopieën van shadcn/ui. Die horen bij dit project en veranderen niet vanzelf.
 
 ## Goed om te weten
 

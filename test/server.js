@@ -1,8 +1,9 @@
 // Lokaal uitproberen: node test/server.js, open dan http://localhost:8123
 // Formulier, mail en agenda draaien hier volledig nagebootst.
 const http = require('http'), fs = require('fs'), path = require('path');
+const POORT = process.env.POORT || 8123;
 const g = require('./nep-google')({ agendas: {} });
-g.url = 'http://localhost:8123/exec';
+g.url = 'http://localhost:' + POORT + '/exec';
 g.agendas.primary.events.push(
   { id: 'a', summary: 'Verjaardag Jan', start: { date: '2015-03-14' }, recurrence: ['RRULE:FREQ=YEARLY'] },
   { id: 'e', summary: 'Mama jarig', start: { date: '2015-03-14' }, recurrence: ['RRULE:FREQ=YEARLY'] });
@@ -23,4 +24,4 @@ http.createServer(async (q, a) => {
   const p = path.join(__dirname, '../docs', path.normalize(u.pathname === '/' ? '/index.html' : u.pathname));
   if (!fs.existsSync(p)) { a.statusCode = 404; return a.end(); }
   stuur(types[path.extname(p)] || 'text/plain', fs.readFileSync(p));
-}).listen(8123, () => console.log('http://localhost:8123'));
+}).listen(POORT, () => console.log('http://localhost:' + POORT));
