@@ -51,7 +51,7 @@ describe("formulier", { concurrency: 3 }, () => {
 test("invullen, weghalen, herladen, offline en versturen", async () => {
   const f = await open(telefoon), { p } = f
   await f.beeld("leeg", { fullPage: true })
-  await f.is("#jaarhint", "Het jaar is optioneel.")
+  await f.is("#jaarhint", "Weet je het jaar niet of zeg je het liever niet? Laat het dan leeg.")
   assert.deepEqual(await p.locator("[aria-required=true]").evaluateAll((l) => l.map((n) => n.id)), ["voor", "achter", "dag", "maand"])
   await p.click("#stuur"); await f.is("#fout-naam", "Vul in wie er jarig is."); await f.focus("voor")
   await f.vul("Bram", "Terpstra", "31", "6"); await p.click("#nog")

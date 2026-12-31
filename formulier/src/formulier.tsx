@@ -212,7 +212,7 @@ export function Formulier() {
                   </div>
                   {mis("dag", "maand", "jaar")
                     ? <FieldError id="fout-datum">{fout!.tekst}</FieldError>
-                    : <FieldDescription id="jaarhint">{oud ? `${naam(v)} ${oud}.` : "Het jaar is optioneel."}</FieldDescription>}
+                    : <FieldDescription id="jaarhint">{oud ? `${naam(v)} ${oud}.` : "Weet je het jaar niet of zeg je het liever niet? Laat het dan leeg."}</FieldDescription>}
                 </FieldSet>
 
                 <Button id="nog" type="button" variant="outline" onClick={nog} disabled={bezig}>Nog een verjaardag toevoegen</Button>
