@@ -11,6 +11,7 @@ var MAANDEN = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli',
   'augustus', 'september', 'oktober', 'november', 'december'];
 var MAX_PER_INZENDING = 15;
 var MAX_INZENDINGEN_PER_UUR = 40;
+var MAX_INZENDINGEN_PER_DAG = 80; // elke inzending is één mail, Gmail staat er 100 per dag toe
 var JAREN_VOORUIT = 3; // zoveel komende verjaardagen krijgen een leeftijd in de titel
 var KOLOMMEN = ['Id', 'Inzending', 'Ontvangen', 'Naam', 'Dag', 'Maand', 'Jaar',
   'Status', 'Gemaild', 'Token', 'Agenda', 'Event', 'Leeftijd t/m'];
@@ -49,6 +50,11 @@ function installeren() {
     inst.setColumnWidth(1, 160);
     inst.setColumnWidth(2, 520);
   }
+  // Geheime code in de link. Verander hem in de sheet en oude links werken niet meer.
+  if (!instelling_('Linkcode')) {
+    inst.getRange(inst.getLastRow() + 1, 1, 1, 2).setValues([
+      ['Linkcode', 'v' + Utilities.getUuid().replace(/-/g, '').slice(0, 15)]]);
+  }
   // Keuzelijst met alle agenda's waarin je mag schrijven.
   var keuzes = agendas_().filter(function (a) { return a.schrijfbaar; })
     .map(function (a) { return a.naam + ' [' + a.id + ']'; });
@@ -61,6 +67,7 @@ function installeren() {
   if (!heeftTrigger) ScriptApp.newTrigger('dagelijks').timeBased().everyDays(1).atHour(6).create();
 
   Logger.log('Klaar. Je spreadsheet: ' + boek.getUrl());
+  Logger.log('Zet dit achter het adres van je formulier als je de link deelt: /#' + instelling_('Linkcode'));
   Logger.log('Gevonden agenda\'s:\n' + keuzes.join('\n'));
 }
 
@@ -74,6 +81,9 @@ function doPost(e) {
     var data;
     try { data = JSON.parse(ruw); } catch (x) { throw fout_('Ongeldige inzending.'); }
     if (!data || typeof data !== 'object') throw fout_('Ongeldige inzending.');
+    // Zonder de code uit de gedeelde link komt er niets binnen, ook niet buiten het formulier om.
+    var code = String(instelling_('Linkcode')).trim();
+    if (!code || data.code !== code) throw fout_('Deze link werkt niet meer. Vraag mij om de nieuwe link.');
     // Verborgen veld en invultijd: bots krijgen een nette ok, maar er gebeurt niets.
     if (data.website || !(Number(data.duur) >= 2000)) return json_({ ok: true });
     ontvang_(controleer_(data));
@@ -178,12 +188,17 @@ function ontvang_(inz) {
     var bestaande = rijen_();
     if (bestaande.some(function (r) { return r.Inzending === inz.id; })) return;
 
-    var uurGeleden = Date.now() - 3600 * 1000, recent = {};
+    var uurGeleden = Date.now() - 3600 * 1000, dagGeleden = Date.now() - 24 * 3600 * 1000, recent = {}, vandaag = {};
     bestaande.forEach(function (r) {
-      if (new Date(r.Ontvangen).getTime() > uurGeleden) recent[r.Inzending] = 1;
+      var toen = new Date(r.Ontvangen).getTime();
+      if (toen > uurGeleden) recent[r.Inzending] = 1;
+      if (toen > dagGeleden) vandaag[r.Inzending] = 1;
     });
     if (Object.keys(recent).length >= MAX_INZENDINGEN_PER_UUR) {
       throw fout_('Het is even druk. Probeer het over een uur nog eens.');
+    }
+    if (Object.keys(vandaag).length >= MAX_INZENDINGEN_PER_DAG) {
+      throw fout_('Het is vandaag erg druk. Probeer het morgen nog eens.');
     }
 
     var token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');

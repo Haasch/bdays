@@ -45,8 +45,8 @@ Die link komt in `formulier/public/config.js`. Daarna opnieuw bouwen.
 
 1. Zet deze map in een openbare GitHub-repository. Een privé-repository werkt met Pages alleen met een betaald account.
 2. Kies in de repository Settings, Pages. Publiceer vanaf branch main, map /docs.
-3. Vul bij Custom domain in: bdays.studiohazenberg.nl
-4. Maak bij de beheerder van je domein dit DNS-record aan: type CNAME, naam bdays, waarde jouwnaam.github.io (je GitHub-gebruikersnaam).
+3. Vul bij Custom domain in: het adres dat je wilt gebruiken
+4. Maak bij de beheerder van je domein dit DNS-record aan: type CNAME, naam het eerste deel van dat adres, waarde jouwnaam.github.io (je GitHub-gebruikersnaam).
 5. Zet Enforce HTTPS aan zodra dat kan. Dat kan tot 24 uur duren.
 
 ### 5. Test en ga over naar je echte agenda
@@ -56,6 +56,16 @@ Stuur zelf een verjaardag in, open de mail en keur goed. Kijk of hij ook in Outl
 ## Code wijzigen
 
 Plak de nieuwe code en kies Implementeren, Implementaties beheren, potlood, Nieuwe versie. Maak geen nieuwe implementatie, want dan verandert de link.
+
+## De link delen en spam
+
+Deel het adres altijd met de geheime code erachter: `https://jouwadres/#code`. De code staat in de spreadsheet, tabblad Instellingen, bij Linkcode. Zet hem nooit in deze repository.
+
+- Zonder de juiste code komt er niets binnen: geen mail, geen rij in de spreadsheet.
+- Komt de link bij de verkeerde terecht, verander dan de code in de spreadsheet. Oude links werken dan meteen niet meer.
+- Met de goede code kunnen er hooguit 40 inzendingen per uur en 80 per dag binnenkomen.
+- Er komt nooit iets in je agenda zonder jouw goedkeuring.
+- Het formulier vraagt zoekmachines om het niet te tonen. Zet geen robots.txt met een verbod neer, want dan lezen ze dat verzoek niet.
 
 ## Automatisch bijwerken
 
@@ -68,4 +78,4 @@ De onderdelen in `formulier/src/components/ui/` zijn kopieën van shadcn/ui. Die
 - De titel is "Jan wordt 42" voor de komende drie jaar. Het script vult dat elk jaar aan. Verder vooruit staat er "Jan is jarig".
 - 29 februari staat in gewone jaren op 28 februari.
 - Wie de link uit de goedkeurmail heeft, kan goedkeuren. Stuur die mail dus niet door.
-- Per uur komen maximaal 40 inzendingen binnen, met maximaal 15 verjaardagen per keer.
+- Per uur komen maximaal 40 inzendingen binnen en per dag 80, met maximaal 15 verjaardagen per keer.

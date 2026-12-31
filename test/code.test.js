@@ -48,6 +48,28 @@ test('er zit een grens op het aantal inzendingen per uur', () => {
   g.nu += 3700e3; een(g, jan);
 });
 
+test('zonder de code uit de link komt er niets binnen', () => {
+  const g = start(), code = g.s.instelling_('Linkcode');
+  assert.match(code, /^v[0-9a-f]{15}$/);
+  for (const c of [undefined, '', null, 0, true, [code], code.slice(1), code.toUpperCase(), 'gok']) {
+    assert.match(g.post(g.inzending([jan], { code: c })).fout, /Vraag mij om de nieuwe link/);
+  }
+  assert.equal(g.rijen().length, 0); assert.equal(g.mails.length, 0);
+  g.s.installeren(); assert.equal(g.s.instelling_('Linkcode'), code);
+  const rij = g.bladen.Instellingen.d.find((r) => r[0] === 'Linkcode');
+  rij[1] = 'nieuwe-code'; assert.equal(g.post(g.inzending([jan], { code })).ok, false);
+  assert.equal(g.post(g.inzending([jan], { code: 'nieuwe-code' })).ok, true);
+  rij[1] = ''; assert.equal(g.post(g.inzending([jan], { code: '' })).ok, false);
+});
+
+test('iemand met de link kan hooguit 80 mails per dag veroorzaken', () => {
+  const g = start();
+  for (let uur = 0; uur < 5; uur++) { for (let i = 0; i < 45; i++) g.post(g.inzending([jan])); g.nu += 3700e3; }
+  assert.equal(g.mails.length, 80);
+  assert.equal(g.agendas.test.events.length, 0);
+  g.nu += 24 * 3600e3; een(g, jan);
+});
+
 test('toevoegen: elk jaar, met de juiste leeftijd per jaar', () => {
   const g = start(), r = een(g, jan);
   assert.equal(kies(g, r, 'toevoegen', {}).status, 'Toegevoegd');

@@ -4,6 +4,11 @@ declare global { interface Window { VERJAARDAGEN_URL?: string } }
 const URL_ = window.VERJAARDAGEN_URL ?? ""
 export const VOORBEELD = !URL_
 
+// De geheime code staat achter het # in de gedeelde link. Dat deel gaat niet mee naar GitHub.
+const code = location.hash.slice(1)
+export const LINK_COMPLEET = VOORBEELD || !!code
+addEventListener("hashchange", () => location.reload())
+
 let vorige = { inhoud: "", id: "" }
 
 export async function verstuur(alles: Verjaardag[], website: string, begin: number): Promise<{ ok: boolean; fout?: string }> {
@@ -17,7 +22,7 @@ export async function verstuur(alles: Verjaardag[], website: string, begin: numb
   const r = await fetch(URL_, {
     method: "POST", credentials: "omit", headers: { "Content-Type": "text/plain;charset=utf-8" },
     body: JSON.stringify({
-      id: vorige.id, website, duur: Date.now() - begin,
+      id: vorige.id, code, website, duur: Date.now() - begin,
       verjaardagen: alles.map((v) => ({ naam: naam(v), dag: v.dag, maand: v.maand, jaar: v.jaar })),
     }),
   })
