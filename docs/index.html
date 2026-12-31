@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robberts verjaardagskalender</title>
+<meta name="claude:search" content="Dutch birthday form styled as a paper wall calendar under party bunting on yellow. Visitors enter a name, a date of birth with optional year and their own name, see it handwritten on the calendar, can add several people and send them in. A birthday collector or sign-up form.">
+<meta name="description" content="Zet je verjaardag op mijn kalender, dan vergeet ik hem niet meer.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffd23f">
+<meta property="og:title" content="Robberts verjaardagskalender">
+<meta property="og:description" content="Zet je verjaardag op mijn kalender, dan vergeet ik hem niet meer.">
+<meta property="og:image" content="https://bdays.studiohazenberg.nl/voorbeeld.png">
+<meta property="og:url" content="https://bdays.studiohazenberg.nl/">
+<meta property="og:locale" content="nl_NL">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23d62839' d='M2 5h28L16 29z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="stijl.css">
+</head>
+<body>
+<svg class="slinger" viewBox="0 0 800 92" preserveAspectRatio="xMidYMin slice" aria-hidden="true"></svg>
+<main>
+  <header>
+    <h1>Zet je verjaardag op mijn kalender</h1>
+    <p>Hoi, ik ben Robbert. Ik wil geen verjaardag meer vergeten. Vul die van jezelf in, of van iemand die ik ook ken.</p>
+  </header>
+
+  <p id="proef" class="proef" hidden>Dit is een voorbeeld. Er wordt niets verstuurd.</p>
+
+  <form id="form" class="blad" novalidate>
+    <div class="ringen" aria-hidden="true"></div>
+    <div class="kop" aria-hidden="true"><span id="maandkop"></span></div>
+    <ul id="lijst" aria-label="Al op de kalender"></ul>
+    <div class="regel" aria-hidden="true"><b id="r-dag"></b><span id="r-naam"></span><i id="r-leeftijd"></i></div>
+
+    <div class="velden">
+      <div class="veld">
+        <label for="naam">Wie is er jarig?</label>
+        <input id="naam" maxlength="60" autocomplete="off" autocapitalize="words" placeholder="Voor- en achternaam">
+      </div>
+      <fieldset>
+        <legend>Geboortedatum</legend>
+        <div class="datum">
+          <div><label for="dag">Dag</label><input id="dag" inputmode="numeric" maxlength="2" autocomplete="off"></div>
+          <div><label for="maand">Maand</label><select id="maand"><option value="">Kies</option></select></div>
+          <div><label for="jaar">Jaar</label><input id="jaar" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="jaarhint"></div>
+        </div>
+        <p id="jaarhint" class="hint">Weet je het jaar niet? Laat het dan leeg.</p>
+      </fieldset>
+      <button type="button" id="nog" class="tweede">Nog iemand toevoegen</button>
+      <div class="veld scheiding">
+        <label for="door">Wie ben jij?</label>
+        <input id="door" maxlength="60" autocomplete="name" autocapitalize="words" aria-describedby="doorhint">
+        <p id="doorhint" class="hint">Zo weet ik van wie het komt.</p>
+      </div>
+      <div class="val" aria-hidden="true"><label>Niet invullen <input id="controle" tabindex="-1" autocomplete="off"></label></div>
+      <p id="fout" class="fout" role="alert"></p>
+      <button type="submit" id="stuur">Versturen</button>
+    </div>
+  </form>
+
+  <section id="klaar" class="blad klaar" tabindex="-1" hidden>
+    <div class="ringen" aria-hidden="true"></div>
+    <h2>Dank je wel!</h2>
+    <p id="klaartekst"></p>
+    <button type="button" id="opnieuw" class="tweede">Nog een verjaardag invullen</button>
+  </section>
+
+  <footer>
+    <p>Alleen ik zie wat je invult. Ik bewaar het in mijn eigen Google-account en gebruik het alleen voor mijn kalender. Wil je iets laten weghalen? Stuur me een berichtje.</p>
+    <p><a href="https://studiohazenberg.nl">studiohazenberg.nl</a></p>
+  </footer>
+</main>
+<script src="config.js"></script>
+<script src="formulier.js"></script>
+</body>
+</html>
