@@ -59,7 +59,7 @@ function Achternaam({ waarde, zet, bekend, ongeldig }: {
         if (reason !== "item-press") setOpen(true)
       }}
       onOpenChange={(o, { reason }) => { if (reason !== "input-clear") setOpen(o) }}>
-      <AutocompleteInput id="achter" aria-label="Achternaam" placeholder="Achternaam" maxLength={34} autoComplete="off" autoCapitalize="off"
+      <AutocompleteInput id="achter" aria-required aria-label="Achternaam" placeholder="Achternaam" maxLength={34} autoComplete="off" autoCapitalize="off"
         aria-invalid={ongeldig || undefined} aria-describedby="fout-naam"
         onFocus={() => { if (!ongeldig) setOpen(true) }} onClick={() => setOpen(true)} onBlur={() => setOpen(false)} />
       <AutocompleteContent id="tip-achter">
@@ -109,7 +109,7 @@ export function Formulier() {
   const meld = (f: Fout | null) => { setFout(f); if (f?.veld) focus(f.veld); return !!f }
   const mis = (...velden: Fout["veld"][]) => !!fout && velden.includes(fout.veld)
   const veld = (id: Exclude<Veld, "achter">) => ({
-    id, value: v[id], "aria-invalid": mis(id) || undefined,
+    id, value: v[id], "aria-required": id !== "jaar" || undefined, "aria-invalid": mis(id) || undefined,
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => zet(id, e.target.value),
   })
 
@@ -212,7 +212,7 @@ export function Formulier() {
                   </div>
                   {mis("dag", "maand", "jaar")
                     ? <FieldError id="fout-datum">{fout!.tekst}</FieldError>
-                    : <FieldDescription id="jaarhint">{oud ? `${naam(v)} ${oud}.` : "Weet je het jaar niet of zeg je het liever niet? Laat het dan leeg."}</FieldDescription>}
+                    : <FieldDescription id="jaarhint">{oud ? `${naam(v)} ${oud}.` : "Het jaar is optioneel."}</FieldDescription>}
                 </FieldSet>
 
                 <Button id="nog" type="button" variant="outline" onClick={nog} disabled={bezig}>Nog een verjaardag toevoegen</Button>
