@@ -94,6 +94,8 @@ Komt er toch spam? Typ dan in de spreadsheet, tabblad Instellingen, een woord ac
 
 Op de eerste dag van de maand werkt GitHub de pakketten van het formulier en het dashboard bij (`.github/workflows/bijwerken.yml`). Slagen alle tests, dan gaat de nieuwe versie live. Mislukt er iets, dan blijft de oude staan. Nieuwe hoofdversies gaan niet vanzelf, die staan in het logboek van de run. Het dashboard wordt ook bijgewerkt, maar komt pas in Google als je `Dashboard.html` opnieuw plakt (zie Code wijzigen). Zo kan een wijziging op GitHub nooit vanzelf bij je gegevens. Zelf starten kan bij Actions, Pakketten bijwerken, Run workflow.
 
+De favicon is de emoji 🎉 uit Noto Emoji van Google (SIL Open Font License), opgeslagen als plaatje.
+
 De onderdelen in `formulier/src/components/ui/` zijn kopieën van shadcn/ui. Die horen bij dit project en veranderen niet vanzelf.
 
 ## Goed om te weten

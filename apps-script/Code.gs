@@ -12,6 +12,7 @@
  */
 
 var TZ = 'Europe/Amsterdam';
+var FAVICON = 'https://bdays.studiohazenberg.nl/favicon-192.png'; // alleen het plaatje, Google wil hier een link
 var MAANDEN = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli',
   'augustus', 'september', 'oktober', 'november', 'december'];
 var MAX_PER_INZENDING = 15;
@@ -543,7 +544,7 @@ function melding_(tekst) {
     '<p style="font:17px/1.45 -apple-system,sans-serif;padding:16px">' + esc_(tekst) + '</p>'));
 }
 function pagina_(uitvoer) {
-  return uitvoer.setTitle('Verjaardagen')
+  return uitvoer.setTitle('Verjaardagen').setFaviconUrl(FAVICON)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 

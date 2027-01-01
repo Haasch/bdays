@@ -81,7 +81,7 @@ module.exports = function maak({ nu = '2026-12-30T12:00:00Z', agendas = {} } = {
     }
   };
   const props = {}, triggers = [];
-  const uitvoer = (inhoud) => ({ inhoud, setTitle() { return this; }, addMetaTag() { return this; }, setMimeType() { return this; } });
+  const uitvoer = (inhoud) => ({ inhoud, setTitle() { return this; }, setFaviconUrl() { return this; }, addMetaTag() { return this; }, setMimeType() { return this; } });
   const ctx = vm.createContext({
     Date: Datum, console: { error: (...a) => (g.fouten = g.fouten || []).push(a.join(' ')) }, Calendar,
     Logger: { log() {} },
