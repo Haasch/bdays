@@ -4,8 +4,8 @@ Vrienden en familie vullen een verjaardag in. Jij krijgt een mail, keurt die goe
 
 - `formulier/` is het formulier: React met shadcn/ui.
 - `docs/` is het gebouwde formulier (GitHub Pages). Wijzig hier niets, het wordt steeds overschreven.
-- `apps-script/Code.gs` bewaart, mailt en vult de agenda (Google Apps Script).
-- `test/` bootst Google na. Uitproberen: `node test/server.js`.
+- `apps-script/Code.gs` bewaart, mailt en vult de agenda (Google Apps Script). Het dashboard om goed te keuren zit er ook in, in gewone code zonder pakketten.
+- `test/` bootst Google na. Uitproberen: `node test/server.js`. Het dashboard staat dan op `/exec`.
 
 Bouwen en testen, in de map `formulier/`: `npm ci`, `npx playwright install chromium`, `npm run build` en `npm test`.
 
@@ -35,7 +35,7 @@ In het logboek onderaan staat de link naar je spreadsheet en een lijst van je ag
 
 ### 3. Zet het script online
 
-Je maakt twee implementaties van hetzelfde script. De openbare ontvangt het formulier. De privé is de goedkeurpagina, die alleen opent als jij bent ingelogd bij Google.
+Je maakt twee implementaties van hetzelfde script. De openbare ontvangt het formulier. De privé is je dashboard, dat alleen opent als jij bent ingelogd bij Google.
 
 De openbare, voor het formulier:
 
@@ -65,11 +65,19 @@ Zonder Goedkeurlink krijg je wel een mail, maar kun je niet goedkeuren.
 
 ### 5. Test en ga over naar je echte agenda
 
-Stuur zelf een verjaardag in, open de mail en keur goed. Kijk of hij ook in Outlook en Apple Agenda verschijnt. Kies daarna in de spreadsheet, tabblad Instellingen, je echte agenda. Wat al in de testagenda staat, verhuist niet mee.
+Stuur zelf een verjaardag in, open de mail en keur goed op je dashboard. Kijk of hij ook in Outlook en Apple Agenda verschijnt. Kies daarna in de spreadsheet, tabblad Instellingen, je echte agenda. Wat al in de testagenda staat, verhuist niet mee.
 
 ## Code wijzigen
 
 Plak de nieuwe code en kies Implementeren, Implementaties beheren, potlood, Nieuwe versie. Doe dat voor Formulier en voor Goedkeuren. Maak geen nieuwe implementatie, want dan verandert de link.
+
+## Het dashboard
+
+Open je Goedkeurlink en bewaar hem als bladwijzer, of zet hem op je beginscherm. De link blijft altijd hetzelfde. De knop in de mail opent dezelfde pagina.
+
+- Te beoordelen: alles wat op je goedkeuring wacht, uit alle inzendingen samen. Tik op een naam om die aan te passen of te weigeren.
+- Binnenkort jarig: alle jaarlijkse verjaardagen uit je agenda's, ook die niet via het formulier kwamen. Een leeftijd staat er alleen bij als het formulier het geboortejaar kent.
+- Na elke keuze kun je tien seconden op Ongedaan maken tikken.
 
 ## De link delen en spam
 
@@ -90,7 +98,7 @@ De onderdelen in `formulier/src/components/ui/` zijn kopieën van shadcn/ui. Die
 
 - De titel is "Jan wordt 42" voor de komende drie jaar. Het script vult dat elk jaar aan. Verder vooruit staat er "Jan is jarig".
 - 29 februari staat in gewone jaren op 28 februari.
-- De link uit de goedkeurmail werkt alleen als je bent ingelogd met het Google-account van het script. Hij stopt als je alles hebt verwerkt, en anders na 30 dagen. Je krijgt dan een mail met een nieuwe link.
+- Het dashboard werkt alleen als je bent ingelogd met het Google-account van het script. Wacht een verjaardag langer dan 30 dagen, dan krijg je nog een mail.
 - Je blijft ingelogd in de browser waarin je inlogt. Een mail-app met een eigen browser vraagt het misschien opnieuw. Kies in die app dan je vaste browser.
 - Meldt Google dat je geen toegang hebt, dan is er een ander Google-account actief in die browser.
 - Per uur komen maximaal 40 inzendingen binnen en per dag 80, met maximaal 15 verjaardagen per keer.

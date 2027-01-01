@@ -5,7 +5,7 @@ const start = (o) => { const g = nep(o); g.s.installeren(); g.zet('Goedkeurlink'
 const jaarlijks = (id, summary, date, extra) => ({ id, summary, start: { date }, recurrence: ['RRULE:FREQ=YEARLY'], ...extra });
 const jan = { naam: 'Jan de Vries', dag: '14', maand: '3', jaar: '1985' };
 const een = (g, v) => { assert.deepEqual(g.post(g.inzending([v])), { ok: true }); return g.rijen().at(-1); };
-const kies = (g, r, actie, o) => g.s.beslis(r.Token, r.Id, actie, o);
+const kies = (g, r, actie, o) => g.s.beslis(r.Id, actie, o);
 const titels = (g, a = 'test') => Object.fromEntries(g.agendas[a].events.map((e) => [e.start.date, e.summary]));
 
 test('installeren kan twee keer en niet door een vreemde', () => {
@@ -20,7 +20,7 @@ test('inzending komt in de sheet en geeft één mail', () => {
   assert.equal(g.post(g.inzending([jan, { naam: 'Mia', dag: 1, maand: 5, jaar: '' }])).ok, true);
   assert.equal(g.mails.length, 1);
   assert.match(g.mails[0].body, /Jan de Vries, 14 maart 1985\nMia, 1 mei\n/);
-  assert.match(g.mails[0].body, /\/s\/AKprive_1-x\/exec\?t=[0-9a-f]{64}$/);
+  assert.match(g.mails[0].body, /\/s\/AKprive_1-x\/exec$/);
   assert.equal(g.agendas.test.events.length, 0);
 });
 
@@ -110,9 +110,9 @@ test('dubbelen: naam en datum, ook uit Contacten, zonder ruis', () => {
       { id: 'f', summary: 'Lunch met Jan de Vries', start: { date: '2027-03-14' } }] },
     contacten: { naam: 'Verjaardagen', rol: 'reader', events: [jaarlijks('z', 'Jan de Vries', '1985-03-14', { eventType: 'birthday' })] },
     kapot: { naam: 'Werk', rol: 'reader', stuk: true, events: [] } } });
-  const r = een(g, jan), o = g.s.overzicht_(r.Token);
+  const r = een(g, jan), o = g.s.overzicht();
   assert.deepEqual([...o.mislukt], ['Werk']);
-  assert.deepEqual(Array.from(o.verjaardagen[0].dubbelen, (d) => [d.event, d.soort, d.samenvoegen]),
+  assert.deepEqual(Array.from(o.nieuw[0].dubbelen, (d) => [d.event, d.soort, d.samenvoegen]),
     [['a', 'dubbel', true], ['z', 'dubbel', false], ['b', 'datum', false], ['e', 'dag', true]]);
   assert.throws(() => kies(g, r, 'samenvoegen', { agenda: 'primary', event: 'b' }));
   assert.throws(() => kies(g, r, 'samenvoegen', { agenda: 'contacten', event: 'z' }));
@@ -131,53 +131,82 @@ test('namen vergelijken', () => {
 });
 
 test('zelfde persoon via twee mensen', () => {
-  const g = start(); een(g, jan);
-  const r = een(g, { ...jan, naam: 'Jan' });
-  assert.deepEqual([...g.s.overzicht_(r.Token).verjaardagen[0].ookIngestuurd], ['Jan de Vries']);
+  const g = start(); een(g, jan); een(g, { ...jan, naam: 'Jan' });
+  assert.deepEqual(Array.from(g.s.overzicht().nieuw, (v) => [...v.ookIngestuurd]), [['Jan'], ['Jan de Vries']]);
 });
 
-test('overslaan zet niets in de agenda, foute link doet niets', () => {
+test('overslaan zet niets in de agenda, onbekend id doet niets', () => {
   const g = start(), r = een(g, jan);
-  assert.throws(() => g.s.beslis('', r.Id, 'toevoegen'));
-  assert.throws(() => g.s.beslis('f'.repeat(64), r.Id, 'toevoegen'));
-  kies(g, r, 'overslaan'); kies(g, r, 'toevoegen');
+  for (const id of ['', undefined, 'x']) assert.throws(() => g.s.beslis(id, 'toevoegen'), /bestaat niet meer/);
+  kies(g, r, 'overslaan'); const nog = kies(g, r, 'toevoegen');
+  assert.equal(nog.status, 'Overgeslagen'); assert.equal(nog.nu, false);
   assert.equal(g.agendas.test.events.length, 0);
-  assert.match(g.s.doGet({ parameter: {} }).inhoud, /klopt niet/);
 });
 
-test('goedkeuren kan alleen ingelogd als eigenaar, ook met de juiste sleutel', () => {
-  const g = start(), r = een(g, jan), pagina = () => g.s.doGet({ parameter: { t: r.Token } }).inhoud;
+test('dashboard: alles wat wacht en alle verjaardagen in de agenda, elk één keer', () => {
+  const g = start({ agendas: {
+    primary: { naam: 'Mijn agenda', rol: 'owner', events: [
+      jaarlijks('a', '🎂 Verjaardag van Oma Riet', '2015-02-02'), jaarlijks('b', "Lea's birthday!", '2015-07-02'),
+      jaarlijks('c', 'Belasting', '2015-03-14'), jaarlijks('d', 'Mama', '2015-05-05'),
+      { id: 'e', summary: 'Cadeau verjaardag Jan', start: { date: '2027-03-01' } }] },
+    contacten: { naam: 'Verjaardagen', rol: 'reader', events: [
+      jaarlijks('y', 'Riet', '1940-02-02', { eventType: 'birthday' }), jaarlijks('z', 'Jan de Vries', '1985-03-14', { eventType: 'birthday' })] } } });
+  const lijst = () => Array.from(g.s.overzicht().agenda, (p) => [p.naam, p.dag, p.maand, p.jaar].join(' ')).sort();
+  assert.deepEqual(lijst(), ['Jan de Vries 14 3 ', 'Lea 2 7 ', 'Oma Riet 2 2 ']);
+  const r = een(g, jan), m = een(g, { naam: 'Els de Vries', dag: 5, maand: 5, jaar: 1950 }); een(g, { ...jan, naam: 'Mia' });
+  kies(g, r, 'toevoegen'); kies(g, m, 'samenvoegen', { agenda: 'primary', event: 'd' });
+  assert.deepEqual(lijst(), ['Els de Vries 5 5 1950', 'Jan de Vries 14 3 1985', 'Lea 2 7 ', 'Oma Riet 2 2 ']);
+  assert.deepEqual(Array.from(g.s.overzicht().nieuw, (v) => v.naam), ['Mia']);
+  g.agendas.test.events = []; g.agendas.contacten.events = [];
+  assert.ok(!lijst().some((n) => /Jan/.test(n))); // zelf uit de agenda verwijderd
+  g.agendas.test.stuk = true; assert.ok(lijst().some((n) => /Jan/.test(n)));
+});
+
+test('ongedaan maken: toevoegen, weigeren en samenvoegen', () => {
+  const g = start(), id = () => g.rijen()[0], open = () => g.s.overzicht().nieuw.length;
+  een(g, jan); kies(g, id(), 'overslaan'); g.s.ongedaan(id().Id); assert.equal(open(), 1);
+  kies(g, id(), 'toevoegen'); assert.equal(open(), 0);
+  g.s.ongedaan(id().Id); assert.equal(open(), 1); assert.equal(g.agendas.test.events.length, 0);
+  g.s.ongedaan(id().Id); // nog een keer kan geen kwaad
+  assert.equal(kies(g, id(), 'toevoegen').status, 'Toegevoegd');
+  assert.equal(g.agendas.test.events.filter((e) => e.recurrence).length, 1);
+  g.agendas.test.events = []; g.s.ongedaan(id().Id); assert.equal(open(), 1); // al zelf verwijderd
+  for (const oud of [undefined, 'Houdt van taart', 'Geboren op 14 maart 1985']) {
+    const event = jaarlijks('m' + (oud || '').length, 'Jan', '2015-03-14', oud && { description: oud });
+    g.agendas.primary.events = [event];
+    const uit = kies(g, id(), 'samenvoegen', { agenda: 'primary', event: event.id });
+    assert.equal(titels(g, 'primary')['2027-03-14'], 'Jan de Vries wordt 42');
+    g.s.ongedaan(id().Id, uit.tekst);
+    assert.equal(event.description || '', oud || ''); assert.equal(titels(g, 'primary')['2027-03-14'], 'Jan');
+    assert.equal(open(), 1); assert.equal(g.agendas.primary.events.filter((e) => e.recurrence).length, 1);
+  }
+});
+
+test('het dashboard werkt alleen ingelogd als eigenaar', () => {
+  const g = start(), r = een(g, jan), pagina = () => g.s.doGet().inhoud;
   for (const wie of ['', 'ander@example.com']) {
     g.gebruiker = wie;
-    assert.match(pagina(), /juiste Google-account/); assert.doesNotMatch(pagina(), /Jan/);
+    assert.match(pagina(), /juiste Google-account/); assert.doesNotMatch(pagina(), /Jan|script/);
+    assert.throws(() => g.s.overzicht(), /Log in/); assert.throws(() => g.s.ongedaan(r.Id), /Log in/);
     for (const actie of ['toevoegen', 'overslaan', 'samenvoegen']) assert.throws(() => kies(g, r, actie, {}), /Log in/);
     assert.equal(g.post(g.inzending([jan])).ok, true); // insturen blijft open
   }
   assert.ok(g.rijen().every((x) => x.Status === 'Nieuw')); assert.equal(g.agendas.test.events.length, 0);
   g.gebruiker = 'ik@example.com';
-  assert.match(pagina(), /Jan de Vries/); assert.equal(kies(g, r, 'toevoegen', {}).status, 'Toegevoegd');
+  assert.match(pagina(), /Te beoordelen/); assert.equal(kies(g, r, 'toevoegen', {}).status, 'Toegevoegd');
 });
 
-test('link stopt als alles is verwerkt', () => {
-  const g = start(); g.post(g.inzending([jan, { ...jan, naam: 'Mia' }]));
-  const [a, b] = g.rijen(), pagina = () => g.s.doGet({ parameter: { t: a.Token } }).inhoud;
-  kies(g, a, 'overslaan'); assert.match(pagina(), /Mia/);
-  kies(g, b, 'overslaan'); assert.match(pagina(), /al verwerkt/); assert.doesNotMatch(pagina(), /Mia/);
+test('elke openbare functie is bekend en controleert de gebruiker', () => {
+  const code = require('fs').readFileSync(require('path').join(__dirname, '../apps-script/Code.gs'), 'utf8');
+  assert.deepEqual([...code.split('var DASHBOARD_HTML')[0].matchAll(/^function (\w*[^_\W])\(/gm)].map((m) => m[1]),
+    ['installeren', 'doPost', 'doGet', 'overzicht', 'beslis', 'ongedaan', 'dagelijks']);
 });
 
-test('link verloopt na 30 dagen, daarna komt er één mail met een nieuwe', () => {
+test('wacht iets 30 dagen, dan komt er één herinnering', () => {
   const g = start(); g.post(g.inzending([jan, { ...jan, naam: 'Mia' }]));
-  const [a] = g.rijen();
   g.nu += 29 * 864e5; g.s.dagelijks(); assert.equal(g.mails.length, 1);
-  assert.match(g.s.doGet({ parameter: { t: a.Token } }).inhoud, /Mia/);
-  g.nu += 2 * 864e5; g.cache = {};
-  assert.match(g.s.doGet({ parameter: { t: a.Token } }).inhoud, /verlopen/);
-  assert.throws(() => kies(g, a, 'toevoegen', {}), /verlopen/);
-  g.s.dagelijks(); g.cache = {}; g.s.dagelijks();
-  assert.equal(g.mails.length, 2);
-  assert.match(g.s.doGet({ parameter: { t: a.Token } }).inhoud, /klopt niet/);
-  const [n, m] = g.rijen(); assert.equal(n.Token, m.Token);
-  assert.ok(g.mails[1].body.endsWith(n.Token)); assert.equal(kies(g, n, 'toevoegen', {}).status, 'Toegevoegd');
+  g.nu += 2 * 864e5; g.cache = {}; g.s.dagelijks(); g.cache = {}; g.s.dagelijks();
+  assert.equal(g.mails.length, 2); assert.match(g.mails[1].body, /Mia/);
 });
 
 test('zonder goede goedkeurlink komt er uitleg, later alsnog de link', () => {
@@ -187,7 +216,7 @@ test('zonder goede goedkeurlink komt er uitleg, later alsnog de link', () => {
     assert.match(g.mails.at(-1).body, /Vul in je spreadsheet/); assert.doesNotMatch(g.mails.at(-1).htmlBody, /href/);
   }
   g.zet('Goedkeurlink', ' ' + LINK + ' '); const n = g.mails.length; g.s.dagelijks();
-  assert.equal(g.mails.length, n + 4); assert.match(g.mails.at(-1).body, /\/exec\?t=/);
+  assert.equal(g.mails.length, n + 4); assert.match(g.mails.at(-1).body, /\/exec$/);
 });
 
 test('installeren vult een oudere spreadsheet aan', () => {
@@ -213,11 +242,4 @@ test('een webadres als naam wordt geen link', () => {
   for (const [van, naar] of [['Klik op www.evil.com', 'Klik op www. evil. com'], ['t.co', 't. co'], ['J.P. de Vries', 'J.P. de Vries'], ['Th.de Vries', 'Th. de Vries']]) {
     assert.equal(een(g, { ...jan, naam: van }).Naam, naar);
   }
-});
-
-test('goedkeurpagina kan geen script uit een naam uitvoeren', () => {
-  const g = start(), r = een(g, jan);
-  g.agendas.primary.events.push(jaarlijks('x', 'Jan</script><script>alert(1)</script>$&', '2015-03-14'));
-  const h = g.s.doGet({ parameter: { t: r.Token } }).inhoud;
-  assert.equal(h.match(/<\/script>/g).length, 1);
 });

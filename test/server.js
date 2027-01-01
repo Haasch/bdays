@@ -1,5 +1,5 @@
 // Lokaal uitproberen: node test/server.js, open dan http://localhost:8123
-// Formulier, mail en agenda draaien hier volledig nagebootst.
+// Formulier, mail en agenda draaien hier volledig nagebootst. Het dashboard staat op /exec.
 const http = require('http'), fs = require('fs'), path = require('path');
 const POORT = process.env.POORT || 8123;
 const g = require('./nep-google')({ agendas: {} });
@@ -9,16 +9,18 @@ g.agendas.primary.events.push(
   { id: 'e', summary: 'Mama jarig', start: { date: '2015-03-14' }, recurrence: ['RRULE:FREQ=YEARLY'] });
 g.s.installeren();
 g.zet('Goedkeurlink', LINK);
-const run = `<script>window.google={script:{get run(){let o,f;const r={withSuccessHandler(x){o=x;return r},withFailureHandler(x){f=x;return r},
-beslis(...a){fetch('/beslis',{method:'POST',body:JSON.stringify(a)}).then(x=>x.json()).then(x=>x.fout?f({message:x.fout}):o(x))}};return r}}}</script>`;
+const PUBLIEK = ['overzicht', 'beslis', 'ongedaan'];
+const run = `<script>window.google={script:{get run(){let o,f;const r={withSuccessHandler(x){o=x;return r},withFailureHandler(x){f=x;return r}};
+for(const n of ${JSON.stringify(PUBLIEK)})r[n]=(...a)=>{fetch('/roep/'+n,{method:'POST',body:JSON.stringify(a)}).then(x=>x.json()).then(x=>x.fout?f({message:x.fout}):o(x.uit),()=>f({}))};return r}}}</script>`;
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.woff2': 'font/woff2' };
 http.createServer(async (q, a) => {
   const u = new URL(q.url, 'http://localhost'); let body = '';
   for await (const c of q) body += c;
   const stuur = (t, d) => { a.setHeader('Content-Type', t + ';charset=utf-8'); a.end(d); };
   if (u.pathname === '/exec' && q.method === 'POST') return stuur('application/json', JSON.stringify(g.post(body)));
-  if (u.pathname === '/exec') return stuur('text/html', run + g.s.doGet({ parameter: Object.fromEntries(u.searchParams) }).inhoud);
-  if (u.pathname === '/beslis') { let r; try { r = g.s.beslis(...JSON.parse(body)); } catch (e) { r = { fout: e.message }; } return stuur('application/json', JSON.stringify(r)); }
+  if (u.pathname === '/exec') return stuur('text/html', g.s.doGet().inhoud.replace('<head>', '<head><meta name="viewport" content="width=device-width, initial-scale=1">' + run));
+  const roep = PUBLIEK.find((n) => u.pathname === '/roep/' + n);
+  if (roep) { let r; try { r = { uit: g.s[roep](...JSON.parse(body)) }; } catch (e) { r = { fout: e.message }; } return stuur('application/json', JSON.stringify(r)); }
   if (u.pathname === '/zetcode') { g.bladen.Instellingen.d.find((r) => r[0] === 'Linkcode')[1] = u.search.slice(1); return stuur('text/plain', 'ok'); }
   if (u.pathname === '/mails') return stuur('application/json', JSON.stringify(g.mails).replaceAll(LINK, 'http://localhost:' + POORT + '/exec'));
   if (u.pathname === '/agenda') return stuur('application/json', JSON.stringify(g.agendas));

@@ -3,7 +3,7 @@
  *
  * Let op: elke functie zonder _ aan het eind is via google.script.run aan te
  * roepen door iedereen die de web-app kan openen. Houd die lijst dus kort en
- * controleer daar altijd de token of de gebruiker.
+ * controleer daar altijd de gebruiker met vanMij_.
  *
  * Er zijn twee implementaties van dit script: een openbare voor het formulier
  * (Iedereen) en een privé voor het goedkeuren (Alleen ikzelf). Google vraagt bij
@@ -17,10 +17,10 @@ var MAANDEN = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli',
 var MAX_PER_INZENDING = 15;
 var MAX_INZENDINGEN_PER_UUR = 40;
 var MAX_INZENDINGEN_PER_DAG = 80; // elke inzending is één mail, Gmail staat er 100 per dag toe
-var LINK_DAGEN = 30; // zo lang werkt de link in een goedkeurmail
+var HERINNER_DAGEN = 30; // wacht een verjaardag zo lang, dan krijg je er nog een mail over
 var JAREN_VOORUIT = 3; // zoveel komende verjaardagen krijgen een leeftijd in de titel
 var KOLOMMEN = ['Id', 'Inzending', 'Ontvangen', 'Naam', 'Dag', 'Maand', 'Jaar',
-  'Status', 'Gemaild', 'Token', 'Agenda', 'Event', 'Leeftijd t/m'];
+  'Status', 'Gemaild', 'Token' /* niet meer in gebruik */, 'Agenda', 'Event', 'Leeftijd t/m'];
 var STATUS = { NIEUW: 'Nieuw', TOEGEVOEGD: 'Toegevoegd', SAMENGEVOEGD: 'Samengevoegd',
   OVERGESLAGEN: 'Overgeslagen', WEG: 'Niet meer in agenda' };
 
@@ -99,32 +99,45 @@ function doPost(e) {
   }
 }
 
-/** Toont de goedkeurpagina. Openen verandert niets, alleen de knoppen doen iets. */
-function doGet(e) {
+/** Toont het dashboard. Openen verandert niets, alleen de knoppen doen iets. */
+function doGet() {
   if (!vanMij_()) return melding_('Deze pagina werkt alleen als je bent ingelogd met het juiste Google-account.');
-  var token = String((e && e.parameter && e.parameter.t) || '');
-  var inhoud = overzicht_(token);
-  if (typeof inhoud === 'string') return melding_(inhoud);
-  return HtmlService.createHtmlOutput(reviewHtml_(token, inhoud))
-    .setTitle('Verjaardagen goedkeuren')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  return pagina_(DASHBOARD_HTML);
+}
+
+/** Alles voor het dashboard: wat op goedkeuring wacht en alle verjaardagen in je agenda's. */
+function overzicht() {
+  eis_();
+  var rijen = rijen_(), best = bestaande_();
+  var nieuw = rijen.filter(function (r) { return r.Status === STATUS.NIEUW; });
+  return {
+    mislukt: best.mislukt.map(function (a) { return a.naam; }),
+    agenda: inAgenda_(rijen, best),
+    nieuw: nieuw.map(function (r) {
+      return {
+        id: r.Id, naam: r.Naam, dag: r.Dag, maand: r.Maand, jaar: r.Jaar,
+        dubbelen: zoekDubbelen_(r, best.items),
+        ookIngestuurd: nieuw.filter(function (a) {
+          return a.Id !== r.Id && a.Dag === r.Dag && a.Maand === r.Maand && vergelijkNamen_(a.Naam, r.Naam);
+        }).map(function (a) { return a.Naam; })
+      };
+    })
+  };
 }
 
 /**
- * Verwerkt een keuze op de goedkeurpagina.
+ * Verwerkt een keuze op het dashboard.
  * actie: 'toevoegen', 'samenvoegen' of 'overslaan'
  */
-function beslis(token, id, actie, opties) {
-  if (!vanMij_()) throw new Error('Log in met het juiste Google-account.');
+function beslis(id, actie, opties) {
+  eis_();
   opties = opties || {};
   return metSlot_(function () {
-    var rij = rijen_().filter(function (r) { return r.Token === token && r.Id === id; })[0];
-    if (!token || !rij) throw new Error('Deze link klopt niet.');
-    if (rij.Status === STATUS.NIEUW) {
-      if (verlopen_(rij)) throw new Error(VERLOPEN);
+    var rij = rij_(id), nu = rij.Status === STATUS.NIEUW, tekst = false;
+    if (nu) {
       if (actie !== 'overslaan' && opties.naam !== undefined) rij.Naam = naam_(opties.naam, 'de naam');
       if (actie === 'toevoegen') voegToe_(rij);
-      else if (actie === 'samenvoegen') voegSamen_(rij, String(opties.agenda), String(opties.event));
+      else if (actie === 'samenvoegen') tekst = voegSamen_(rij, String(opties.agenda), String(opties.event));
       else if (actie === 'overslaan') rij.Status = STATUS.OVERGESLAGEN;
       else throw new Error('Onbekende keuze.');
       bewaar_(rij);
@@ -132,26 +145,42 @@ function beslis(token, id, actie, opties) {
       // de dagelijkse taak het opnieuw.
       try { zetLeeftijden_(rij); bewaar_(rij); } catch (err) { console.error(err); }
     }
-    return { id: rij.Id, naam: rij.Naam, status: rij.Status };
+    return { id: rij.Id, naam: rij.Naam, status: rij.Status, nu: nu, tekst: tekst };
   });
 }
 
-/** Dagelijkse taak: gemiste mails alsnog sturen en nieuwe leeftijden zetten. */
+/** Draait een keuze terug. tekst: of samenvoegen de omschrijving heeft aangevuld. */
+function ongedaan(id, tekst) {
+  eis_();
+  return metSlot_(function () {
+    var rij = rij_(id);
+    if (rij.Status === STATUS.NIEUW) return;
+    try {
+      if (rij.Status === STATUS.TOEGEVOEGD) Calendar.Events.remove(rij.Agenda, rij.Event);
+      if (rij.Status === STATUS.SAMENGEVOEGD) haalLos_(rij, tekst === true);
+    } catch (err) {
+      if (!isWeg_(err)) throw err;
+    }
+    // Google geeft het id van een verwijderd event niet opnieuw uit.
+    if (rij.Status === STATUS.TOEGEVOEGD) rij.Id = eventId_();
+    rij.Status = STATUS.NIEUW;
+    rij.Agenda = rij.Event = rij['Leeftijd t/m'] = '';
+    bewaar_(rij);
+  });
+}
+
+/** Dagelijkse taak: gemiste mails alsnog sturen, herinneren en nieuwe leeftijden zetten. */
 function dagelijks() {
   var cache = CacheService.getScriptCache();
   if (cache.get('dagelijks')) return;
   cache.put('dagelijks', '1', 6 * 3600);
   metSlot_(function () {
     var rijen = rijen_();
-    var ongemeld = {}, nieuweTokens = {};
+    var ongemeld = {};
     rijen.forEach(function (r) {
-      // Nog niet gekozen en de link is verlopen: nieuwe link, nieuwe mail.
-      if (r.Status === STATUS.NIEUW && r.Gemaild && verlopen_(r)) {
-        r.Token = nieuweTokens[r.Inzending] = nieuweTokens[r.Inzending] || token_();
-        r.Gemaild = '';
-        bewaar_(r);
-      }
-      if (r.Status === STATUS.NIEUW && !r.Gemaild) (ongemeld[r.Inzending] = ongemeld[r.Inzending] || []).push(r);
+      if (r.Status !== STATUS.NIEUW) return;
+      var lang = r.Gemaild && Date.now() - new Date(r.Gemaild).getTime() > HERINNER_DAGEN * 864e5;
+      if (!r.Gemaild || lang) (ongemeld[r.Inzending] = ongemeld[r.Inzending] || []).push(r);
     });
     Object.keys(ongemeld).forEach(function (k) { probeerMail_(ongemeld[k]); });
     rijen.forEach(function (r) {
@@ -216,11 +245,10 @@ function ontvang_(inz) {
       throw fout_('Het is vandaag erg druk. Probeer het morgen nog eens.');
     }
 
-    var token = token_();
     var nu = new Date().toISOString();
     var waarden = inz.verjaardagen.map(function (v) {
-      return ['v' + Utilities.getUuid().replace(/-/g, ''), inz.id, nu, v.naam, v.dag, v.maand, v.jaar,
-        STATUS.NIEUW, '', token, '', '', ''];
+      return [eventId_(), inz.id, nu, v.naam, v.dag, v.maand, v.jaar,
+        STATUS.NIEUW, '', '', '', '', ''];
     });
     var blad = blad_();
     blad.getRange(blad.getLastRow() + 1, 1, waarden.length, KOLOMMEN.length).setValues(waarden);
@@ -240,7 +268,7 @@ function probeerMail_(rijen) {
   try {
     var kop = rijen.length === 1 ? 'Er is een nieuwe verjaardag ingevuld:'
       : 'Er zijn ' + rijen.length + ' nieuwe verjaardagen ingevuld:';
-    var basis = goedkeurlink_(), link = basis && basis + '?t=' + rijen[0].Token;
+    var link = goedkeurlink_();
     var uitleg = 'Goedkeuren kan nog niet. Vul in je spreadsheet, tabblad Instellingen, de Goedkeurlink in. ' +
       'Je krijgt dan de volgende ochtend een mail met de link.';
     var regels = rijen.map(function (r) { return r.Naam + ', ' + datumTekst_(r); });
@@ -251,10 +279,10 @@ function probeerMail_(rijen) {
       subject: onderwerp,
       name: 'Verjaardagverzamelaar',
       body: kop + '\n\n' + regels.join('\n') + '\n\n' + (link ? 'Bekijken en goedkeuren:\n' + link : uitleg),
-      htmlBody: '<div style="font:16px/1.5 -apple-system,Helvetica,Arial,sans-serif;color:#222">' +
+      htmlBody: '<div style="font:16px/1.5 Inter,-apple-system,Helvetica,Arial,sans-serif;color:#1d1d21">' +
         '<p>' + kop + '</p><p>' +
         regels.map(function (r) { return '<b>' + esc_(r) + '</b>'; }).join('<br>') + '</p>' +
-        (link ? '<p><a href="' + esc_(link) + '" style="display:inline-block;background:#1f4d3a;color:#fff;' +
+        (link ? '<p><a href="' + esc_(link) + '" style="display:inline-block;background:#bba6ff;color:#0e0e11;font-weight:500;' +
         'padding:12px 20px;border-radius:8px;text-decoration:none">Bekijken en goedkeuren</a></p>'
           : '<p>' + esc_(uitleg) + '</p>') + '</div>'
     });
@@ -309,7 +337,7 @@ function voegToe_(rij) {
   rij.Status = STATUS.TOEGEVOEGD;
 }
 
-/** Vult een bestaand event aan. Titel, datum en eigen tekst blijven staan. */
+/** Vult een bestaand event aan. Titel, datum en eigen tekst blijven staan. Geeft terug of er tekst bij kwam. */
 function voegSamen_(rij, agenda, eventId) {
   var kandidaat = bestaande_().items.filter(function (b) { return b.agenda === agenda && b.event === eventId; })[0];
   if (!kandidaat || !kandidaat.aanpasbaar || !zelfdeDag_(kandidaat, rij)) {
@@ -317,12 +345,24 @@ function voegSamen_(rij, agenda, eventId) {
   }
   var event = Calendar.Events.get(agenda, eventId);
   var oud = event.description || '', extra = omschrijving_(rij);
-  if (oud.indexOf(extra) < 0) {
-    Calendar.Events.patch({ description: (oud ? oud + '\n\n' : '') + extra }, agenda, eventId);
-  }
+  var aangevuld = oud.indexOf(extra) < 0;
+  if (aangevuld) Calendar.Events.patch({ description: (oud ? oud + '\n\n' : '') + extra }, agenda, eventId);
   rij.Agenda = agenda;
   rij.Event = eventId;
   rij.Status = STATUS.SAMENGEVOEGD;
+  return aangevuld;
+}
+
+/** Haalt weg wat voegSamen_ en zetLeeftijden_ aan een bestaand event hebben toegevoegd. */
+function haalLos_(rij, tekst) {
+  var event = Calendar.Events.get(rij.Agenda, rij.Event);
+  var nu = event.description || '', extra = omschrijving_(rij);
+  if (tekst && nu.slice(-extra.length) === extra) {
+    Calendar.Events.patch({ description: nu.slice(0, -extra.length).replace(/\n\n$/, '') }, rij.Agenda, rij.Event);
+  }
+  komende_(rij, Number(vandaag_().slice(0, 4)) + JAREN_VOORUIT - 1).forEach(function (k) {
+    if (k.summary === leeftijdTitel_(rij, k)) Calendar.Events.patch({ summary: event.summary }, rij.Agenda, k.id);
+  });
 }
 
 function omschrijving_(rij) {
@@ -341,21 +381,27 @@ function zetLeeftijden_(rij) {
   try {
     reeks = Calendar.Events.get(rij.Agenda, rij.Event);
   } catch (err) {
-    if (!/not found|deleted|404|410/i.test(String(err))) throw err;
+    if (!isWeg_(err)) throw err;
   }
   if (!reeks || reeks.status === 'cancelled') { rij.Status = STATUS.WEG; return; }
-  var keren = Calendar.Events.instances(rij.Agenda, rij.Event, {
-    timeMin: vandaag_() + 'T00:00:00Z', timeMax: (tot + 1) + '-01-01T00:00:00Z', maxResults: 10
-  }).items || [];
-  keren.forEach(function (k) {
+  komende_(rij, tot).forEach(function (k) {
     // Een titel die je zelf hebt aangepast, blijft staan.
     if (k.status === 'cancelled' || k.summary !== reeks.summary) return;
     var jaar = Number(startDag_(k).slice(0, 4));
     if (jaar > tot || jaar <= rij.Jaar) return;
-    Calendar.Events.patch({ summary: rij.Naam + ' wordt ' + (jaar - rij.Jaar) }, rij.Agenda, k.id);
+    Calendar.Events.patch({ summary: leeftijdTitel_(rij, k) }, rij.Agenda, k.id);
   });
   rij['Leeftijd t/m'] = tot;
 }
+
+/** De verjaardagen vanaf vandaag tot en met een jaar. */
+function komende_(rij, tot) {
+  return Calendar.Events.instances(rij.Agenda, rij.Event, {
+    timeMin: vandaag_() + 'T00:00:00Z', timeMax: (tot + 1) + '-01-01T00:00:00Z', maxResults: 10
+  }).items || [];
+}
+function leeftijdTitel_(rij, k) { return rij.Naam + ' wordt ' + (Number(startDag_(k).slice(0, 4)) - rij.Jaar); }
+function isWeg_(err) { return /not found|deleted|404|410/i.test(String(err)); }
 
 // ------------------------------------------------------------------- Dubbelen
 
@@ -380,17 +426,50 @@ function bestaande_() {
           if (!jaarlijks && !woord && !soort) return;
           var d = startDag_(ev).split('-').map(Number);
           items.push({ agenda: a.id, agendaNaam: a.naam, event: ev.id, titel: ev.summary || '(geen titel)',
-            maand: d[1], dag: d[2], feest: woord || soort, heleDag: !!ev.start.date,
+            maand: d[1], dag: d[2], feest: woord || soort, jaarlijks: jaarlijks || soort, heleDag: !!ev.start.date,
             aanpasbaar: a.schrijfbaar && jaarlijks && !soort && (!ev.eventType || ev.eventType === 'default') });
         });
         pagina = antw.nextPageToken;
       } while (pagina);
     } catch (err) {
       console.error(a.naam + ': ' + err);
-      mislukt.push(a.naam);
+      mislukt.push(a);
     }
   });
   return { items: items, mislukt: mislukt };
+}
+
+/**
+ * Alle verjaardagen in je agenda's, elk één keer. Van wat via het formulier kwam zijn
+ * naam en jaar bekend. De rest komt uit de titel, zoals "Verjaardag Jan".
+ */
+function inAgenda_(rijen, best) {
+  var uit = [], gebruikt = {};
+  var sleutel = function (agenda, event) { return agenda + ' ' + event; };
+  best.items.forEach(function (b) { gebruikt[sleutel(b.agenda, b.event)] = false; });
+  rijen.forEach(function (r) {
+    if (r.Status !== STATUS.TOEGEVOEGD && r.Status !== STATUS.SAMENGEVOEGD) return;
+    var s = sleutel(r.Agenda, r.Event);
+    // Niet gevonden: je hebt hem zelf verwijderd, of die agenda was even niet te lezen.
+    if (!(s in gebruikt) && !best.mislukt.some(function (a) { return a.id === r.Agenda; })) return;
+    if (gebruikt[s]) return;
+    gebruikt[s] = true;
+    uit.push({ naam: r.Naam, dag: r.Dag, maand: r.Maand, jaar: r.Jaar, event: r.Event });
+  });
+  best.items.forEach(function (b) {
+    if (!b.feest || !b.jaarlijks || gebruikt[sleutel(b.agenda, b.event)]) return;
+    var naam = naamUitTitel_(b.titel);
+    if (uit.some(function (u) { return u.dag === b.dag && u.maand === b.maand && vergelijkNamen_(u.naam, naam); })) return;
+    uit.push({ naam: naam, dag: b.dag, maand: b.maand, jaar: '', event: b.event });
+  });
+  return uit;
+}
+
+function naamUitTitel_(titel) {
+  var n = titel.replace(/\p{Extended_Pictographic}|\uFE0F/gu, ' ')
+    .replace(/\b(de )?verjaardag( van)?\b|\bis jarig\b|\bjarig\b|\bwordt \d+( jaar)?\b|\b(happy )?birthday\b|\bb-?day\b/gi, ' ')
+    .replace(/\s+/g, ' ').replace(/^[\s:,.!()-]+|[\s:,.!(-]+$/g, '').replace(/['’]s$/, '');
+  return n || titel;
 }
 
 function zoekDubbelen_(rij, bestaande) {
@@ -449,129 +528,303 @@ function lijktOp_(a, b) {
   return i + j >= lang - 1;
 }
 
-// -------------------------------------------------------------- Goedkeurpagina
+// ------------------------------------------------------------------ Dashboard
 
-/** Geeft de inhoud van de pagina, of een tekst als de link niet (meer) werkt. */
-function overzicht_(token) {
-  if (!/^[0-9a-f]{64}$/.test(token)) return 'Deze link klopt niet.';
-  var alle = rijen_(), rijen = alle.filter(function (r) { return r.Token === token; });
-  if (!rijen.length) return 'Deze link klopt niet.';
-  var open = rijen.filter(function (r) { return r.Status === STATUS.NIEUW; });
-  if (!open.length) return 'Je hebt deze verjaardagen al verwerkt.';
-  if (verlopen_(open[0])) return VERLOPEN;
-  var best = bestaande_();
-  return {
-    mislukt: best.mislukt,
-    verjaardagen: rijen.map(function (r) {
-      var nieuw = r.Status === STATUS.NIEUW;
-      return {
-        id: r.Id, naam: r.Naam, datum: datumTekst_(r), status: r.Status,
-        dubbelen: nieuw ? zoekDubbelen_(r, best.items) : [],
-        ookIngestuurd: nieuw ? alle.filter(function (a) {
-          return a.Id !== r.Id && a.Status === STATUS.NIEUW && a.Dag === r.Dag && a.Maand === r.Maand &&
-            vergelijkNamen_(a.Naam, r.Naam);
-        }).map(function (a) { return a.Naam; }) : []
-      };
-    })
-  };
+// Tussen de backticks: geen backslash, geen backtick en geen ${.
+var DASHBOARD_HTML = `<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap">
+<style>
+:root{color-scheme:light;--pagina:#f5f5f5;--kaart:#fff;--kop:#0e0e11;--tekst:#1d1d21;--stil:#5c5c65;--lijn:#0e0e1133;--ring:#6d47e0;--fout:#c42870}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--pagina:#0e0e11;--kaart:#1d1d21;--kop:#fff;--tekst:#f5f5f5;--stil:#b0b0b8;--lijn:#ffffff47;--ring:#bba6ff;--fout:#ffa3cf}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--pagina);color:var(--tekst);font:16px/1.4 Inter,system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}
+.pagina{max-width:1200px;margin:0 auto;padding:20px 16px 96px}
+h1,h2,b{color:var(--kop)}
+h1{font-size:32px;line-height:1.15;font-weight:600;letter-spacing:-.02em;margin:16px 0}
+h2{font-size:20px;line-height:1.25;font-weight:600;letter-spacing:-.01em;outline:0}
+b{font-weight:500;overflow-wrap:anywhere}
+.stil{color:var(--stil)}
+.top{display:flex;align-items:center;gap:10px;font-weight:500;color:var(--kop)}
+.logo{display:grid;place-items:center;width:36px;height:36px;border-radius:9px;background:#bba6ff;color:#2c1175}
+svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.kaart{background:var(--kaart);border:1px solid var(--lijn);border-radius:20px;padding:20px}
+.getallen{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.getallen .kaart{padding:16px}
+.getallen b{display:block;font-size:24px;line-height:1.25;font-weight:600;letter-spacing:-.01em;margin-top:4px;font-variant-numeric:tabular-nums}
+.vakken{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+ul{list-style:none;padding:0}
+.nieuw{margin-top:16px}
+.nieuw li{display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-top:1px solid var(--lijn);padding:16px 0}
+.nieuw li:last-child{padding-bottom:0}
+.nieuw li>.knop{width:100%}
+.agenda{margin-top:8px}
+.agenda li{position:relative;display:flex;align-items:center;gap:12px;padding:8px 0}
+.wie{flex:1;min-width:0}
+.wie b,.wie span{display:block}
+.over{white-space:nowrap}
+.lang{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.rondje{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;font-weight:500}
+.k0{background:#bba6ff;color:#2c1175}.k1{background:#ffd54a;color:#4a3600}.k2{background:#8ee2b3;color:#083f24}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
+.open{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:0;text-align:left;border-radius:8px}
+.open svg{color:var(--stil)}
+.open:hover b{text-decoration:underline;text-underline-offset:3px}
+.knop{min-height:48px;padding:10px 20px;border-radius:8px;font-weight:500;color:var(--kop)}
+.hoofd{background:#bba6ff;color:#0e0e11}.hoofd:hover{background:#ad94ff}
+.rand{border:1px solid var(--lijn)}.rand:hover,.kaal:hover{background:var(--pagina)}
+button:disabled{opacity:.6;pointer-events:none}
+:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+.meer{width:100%;margin-top:8px}
+.leeg{text-align:center;padding:48px 20px}
+.leeg .vink{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;margin:0 auto 12px;background:#8ee2b3;color:#083f24}
+.leeg .vink svg{width:28px;height:28px}
+.leeg p{margin-top:8px}
+.let{display:flex;gap:12px;background:var(--pagina);border-radius:12px;padding:14px 16px;color:var(--tekst)}
+.let>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.let .knop{padding:0;min-height:44px;color:var(--ring);text-decoration:underline;text-underline-offset:3px}
+.boven{background:var(--kaart);border:1px solid var(--lijn);margin-bottom:16px}
+dialog{width:100%;max-width:none;max-height:92vh;max-height:92dvh;margin:auto 0 0;padding:24px 20px calc(20px + env(safe-area-inset-bottom));overflow:auto;border:1px solid var(--lijn);border-width:1px 0 0;border-radius:20px 20px 0 0;background:var(--kaart);color:var(--tekst)}
+dialog::backdrop{background:#0e0e1199}
+dialog[open]{animation:op .2s ease-out}
+@keyframes op{from{transform:translateY(24px);opacity:0}}
+.kop{display:flex;gap:12px;align-items:flex-start;margin-bottom:20px}
+.kop div{flex:1;min-width:0}
+.kop h2{font-size:24px;overflow-wrap:anywhere}
+.sluit{display:grid;place-items:center;width:44px;height:44px;margin:-8px -8px 0 0;border-radius:8px;color:var(--stil)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:12px 24px}
+dt{color:var(--stil)}dd{text-align:right;font-weight:500;color:var(--kop)}
+label{display:block;margin:20px 0 6px;font-weight:500;color:var(--kop)}
+input{width:100%;height:48px;padding:0 15px;font:inherit;color:inherit;background:var(--kaart);border:1px solid var(--lijn);border-radius:8px}
+input:focus{outline:2px solid var(--ring);outline-offset:-2px}
+dialog .let{margin-top:12px}
+dialog label+input{margin-bottom:8px}
+.knoppen{display:grid;gap:12px;margin-top:20px}
+.fout{color:var(--fout);margin-top:12px}
+.fout:empty{display:none}
+#melding{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100% - 32px);min-height:52px;padding:4px 16px;border-radius:10px;background:var(--kop);color:var(--pagina)}
+#melding:empty{display:none}
+#melding span{overflow-wrap:anywhere;min-width:0}
+#melding button{min-height:44px;padding:0 4px 0 12px;font-weight:600;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
+#melding :focus-visible{outline-color:currentColor}
+.laden .kaart{min-height:84px;animation:puls 1.4s ease-in-out infinite}
+.laden .vakken .kaart{min-height:260px}
+@keyframes puls{50%{opacity:.5}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+@media (min-width:600px){
+.getallen{grid-template-columns:repeat(4,1fr)}
+.lang{position:static;width:auto;height:auto;clip-path:none}.kort{display:none}
+.nieuw li>.knop{width:auto}
+dialog{width:440px;margin:auto;padding:24px;border-width:1px;border-radius:20px}
 }
-
-function reviewHtml_(token, inhoud) {
-  var data = JSON.stringify({ token: token, inhoud: inhoud }).replace(/</g, '\\u003c')
-    .replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-  return REVIEW_HTML.split('/*DATA*/null').join(data);
+@media (min-width:900px){
+.pagina{padding:32px 32px 96px}
+h1{font-size:44px;margin:20px 0 24px}
+.getallen{gap:20px;margin-bottom:20px}
+.getallen .kaart{padding:20px 24px}
+.getallen b{font-size:28px}
+.vakken{grid-template-columns:minmax(0,11fr) minmax(0,7fr);gap:20px}
+.vakken .kaart{padding:28px}
 }
+</style></head><body>
+<div class="pagina">
+<header class="top"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1M2 21h20M7 8v3M12 8v3M17 8v3M7 4h.01M12 4h.01M17 4h.01"/></svg></span>Verjaardagen</header>
+<main><h1>Overzicht</h1><div id="app"></div></main>
+</div>
+<dialog id="detail" aria-labelledby="wie"></dialog>
+<div id="melding" role="status"></div>
+<script>
+var MAANDEN = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+var ICOON = { vink: 'M20 6 9 17l-5-5', info: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20M12 16v-4M12 8h.01', pijl: 'm9 18 6-6-6-6', kruis: 'M18 6 6 18M6 6l12 12' };
+var KOP = { dubbel: 'Staat waarschijnlijk al in je agenda', datum: 'Zelfde naam, andere datum', dag: 'Ook op deze dag in je agenda' };
+var GEDAAN = { 'Toegevoegd': ' staat in je agenda.', 'Samengevoegd': ' is samengevoegd.', 'Overgeslagen': ' is geweigerd.' };
+var app = document.getElementById('app'), dialoog = document.getElementById('detail'), melding = document.getElementById('melding');
+var D, alles = false, klok;
 
-var REVIEW_HTML = `<!DOCTYPE html>
-<html lang="nl"><head><meta charset="utf-8"><style>
-:root{color-scheme:light}
-*{box-sizing:border-box}
-body{margin:0;background:#f4f6f3;color:#1c2420;font:17px/1.45 -apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:560px;margin:0 auto;padding:24px 16px 48px}
-h1{font-size:26px;line-height:1.2;margin:0 0 4px}
-h2{font-size:15px;margin:20px 0 6px}
-p{margin:0 0 12px}
-.stil{color:#56625b}
-.kaart{background:#fff;border:1px solid #d9dfda;border-radius:14px;padding:18px;margin-top:16px}
-label{display:block;font-size:15px;color:#56625b;margin-bottom:4px}
-input{width:100%;font:inherit;padding:11px 12px;border:1px solid #8b978f;border-radius:9px;background:#fff;color:inherit}
-.datum{margin:10px 0 0;font-weight:600}
-.match{border-top:1px solid #e4e9e5;padding:10px 0}
-.match b{display:block}
-button{font:inherit;font-weight:600;min-height:46px;padding:10px 16px;border-radius:9px;border:1px solid #1f4d3a;background:#fff;color:#1f4d3a;cursor:pointer}
-button.hoofd{background:#1f4d3a;color:#fff}
-button:disabled{opacity:.5}
-button:focus-visible,input:focus-visible{outline:3px solid #e2a33b;outline-offset:2px}
-.knoppen{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
-.knoppen button{flex:1 1 130px}
-.match button{margin-top:8px}
-.let{background:#fdf3dd;border-radius:9px;padding:10px 12px;margin-top:14px}
-.fout{color:#a3261b;margin:12px 0 0}
-</style></head><body><main id="app"></main><script>
-var D = /*DATA*/null;
-var app = document.getElementById('app');
-function el(tag, klas, tekst) {
-  var n = document.createElement(tag);
+/** Maakt een element. Tekst gaat altijd als tekst naar binnen, nooit als HTML. */
+function el(soort, klas) {
+  var n = document.createElement(soort);
   if (klas) n.className = klas;
-  if (tekst !== undefined) n.textContent = tekst;
+  for (var i = 2; i < arguments.length; i++) if (arguments[i] != null) n.append(arguments[i]);
   return n;
 }
-var KOP = { dubbel: 'Staat waarschijnlijk al in je agenda', datum: 'Zelfde naam, andere datum', dag: 'Ook jarig of gepland op deze dag' };
-var KLAAR = { 'Toegevoegd': 'staat in je agenda.', 'Samengevoegd': 'is samengevoegd met je bestaande event.',
-  'Overgeslagen': 'is overgeslagen.', 'Niet meer in agenda': 'is uit je agenda verwijderd.' };
-
-app.appendChild(el('h1', '', 'Verjaardagen goedkeuren'));
-if (D.inhoud.mislukt.length) {
-  app.appendChild(el('p', 'let', 'Deze agenda kon ik niet controleren op dubbelen: ' + D.inhoud.mislukt.join(', ')));
+function icoon(naam) {
+  var ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
+  p.setAttribute('d', ICOON[naam]); s.append(p);
+  return s;
 }
-D.inhoud.verjaardagen.forEach(function (v) {
-  var k = el('section', 'kaart');
-  app.appendChild(k);
-  if (v.status !== 'Nieuw') return klaar(k, v);
-  var id = 'n' + v.id, lab = el('label', '', 'Naam in je agenda'), inp = el('input');
-  lab.htmlFor = id; inp.id = id; inp.value = v.naam; inp.maxLength = 60; inp.autocomplete = 'off';
-  k.appendChild(lab); k.appendChild(inp);
-  k.appendChild(el('p', 'datum', v.datum));
-  v.ookIngestuurd.forEach(function (t) { k.appendChild(el('p', 'let', 'Ook ingestuurd: ' + t)); });
-  var vorige;
-  v.dubbelen.forEach(function (d) {
-    if (d.soort !== vorige) k.appendChild(el('h2', '', KOP[vorige = d.soort]));
-    var m = el('div', 'match');
-    m.appendChild(el('b', '', d.titel));
-    m.appendChild(el('span', 'stil', d.datum + ', in ' + d.agendaNaam));
-    if (d.samenvoegen) {
-      m.appendChild(el('br'));
-      m.appendChild(knop('Samenvoegen', '', 'samenvoegen', { agenda: d.agenda, event: d.event }));
-    }
-    k.appendChild(m);
+function knop(tekst, klas, doe) {
+  var b = el('button', klas, tekst);
+  b.type = 'button'; b.onclick = doe;
+  return b;
+}
+function roep(functie, argumenten, goed, mis) {
+  var r = google.script.run.withSuccessHandler(goed).withFailureHandler(function (e) {
+    mis('Dat lukte niet. ' + ((e && e.message) || 'Controleer je internet en probeer het opnieuw.'));
   });
-  var rij = el('div', 'knoppen');
-  rij.appendChild(knop('Toevoegen', 'hoofd', 'toevoegen', {}));
-  rij.appendChild(knop('Overslaan', '', 'overslaan', {}));
-  k.appendChild(rij);
-  var fout = el('p', 'fout'); fout.setAttribute('role', 'alert'); k.appendChild(fout);
-
-  function knop(tekst, klas, actie, opties) {
-    var b = el('button', klas, tekst);
-    b.type = 'button';
-    b.onclick = function () {
-      zet(true); fout.textContent = '';
-      opties.naam = inp.value;
-      google.script.run
-        .withSuccessHandler(function (r) { klaar(k, r); })
-        .withFailureHandler(function (e) { zet(false); fout.textContent = 'Dat lukte niet. ' + (e.message || ''); })
-        .beslis(D.token, v.id, actie, opties);
-    };
-    return b;
-  }
-  function zet(uit) { k.querySelectorAll('button,input').forEach(function (n) { n.disabled = uit; }); }
-});
-function klaar(k, v) {
-  k.textContent = '';
-  var p = el('p', '', ''); p.style.margin = 0; p.setAttribute('role', 'status');
-  p.appendChild(el('b', '', v.naam)); p.appendChild(document.createTextNode(' ' + KLAAR[v.status]));
-  k.appendChild(p);
+  r[functie].apply(r, argumenten);
 }
+
+/** De eerstvolgende verjaardag. 29 februari valt in gewone jaren op de 28e. */
+function keer(p) {
+  var nu = new Date(), vandaag = new Date(nu.getFullYear(), nu.getMonth(), nu.getDate());
+  for (var j = nu.getFullYear(); ; j++) {
+    var d = new Date(j, p.maand - 1, p.dag);
+    if (d.getMonth() !== p.maand - 1) d = new Date(j, p.maand, 0);
+    if (d >= vandaag) return { jaar: j, dagen: Math.round((d - vandaag) / 864e5) };
+  }
+}
+function over(n) { return n === 0 ? 'vandaag' : n === 1 ? 'morgen' : 'over ' + n + ' dagen'; }
+function groot(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+function datum(p) { return p.dag + ' ' + MAANDEN[p.maand - 1] + (p.jaar ? ' ' + p.jaar : ''); }
+function leeftijd(p) { return p.jaar ? keer(p).jaar - p.jaar : 0; }
+function regel(p, kort) {
+  return (kort ? p.dag + ' ' + MAANDEN[p.maand - 1] : datum(p)) + (leeftijd(p) ? ', wordt ' + leeftijd(p) : '');
+}
+function rondje(p, nummer) {
+  var n = el('span', 'rondje k' + nummer % 3, (p.naam.match(/[A-Za-zÀ-ž]/) || ['?'])[0].toUpperCase());
+  n.setAttribute('aria-hidden', 'true');
+  return n;
+}
+function twijfel(p) {
+  return p.ookIngestuurd.length || p.dubbelen.some(function (d) { return d.soort !== 'dag'; });
+}
+
+function laad(daarna) {
+  roep('overzicht', [], function (d) { D = d; teken(); if (daarna) daarna(); }, function (tekst) {
+    if (D) { teken(); return meld(tekst); }
+    app.className = '';
+    app.replaceChildren(el('div', 'kaart leeg', el('p', '', tekst), el('p', '', knop('Opnieuw proberen', 'knop hoofd', function () { wacht(); laad(); }))));
+  });
+}
+function wacht() {
+  var getallen = el('div', 'getallen');
+  for (var i = 0; i < 4; i++) getallen.append(el('div', 'kaart'));
+  app.className = 'laden';
+  app.replaceChildren(getallen, el('div', 'vakken', el('div', 'kaart'), el('div', 'kaart')));
+  app.setAttribute('aria-busy', 'true');
+}
+
+function teken() {
+  app.className = ''; app.removeAttribute('aria-busy');
+  D.agenda.sort(function (a, b) { return keer(a).dagen - keer(b).dagen || a.naam.localeCompare(b.naam); });
+  var eerst = D.agenda[0] && keer(D.agenda[0]).dagen;
+  var getallen = el('div', 'getallen');
+  [['Te beoordelen', D.nieuw.length],
+    ['Eerste verjaardag', eerst === undefined ? 'Geen' : eerst < 2 ? groot(over(eerst)) : eerst + ' dagen'],
+    ['Komende 30 dagen', D.agenda.filter(function (p) { return keer(p).dagen <= 30; }).length],
+    ['In je agenda', D.agenda.length]
+  ].forEach(function (g) { getallen.append(el('div', 'kaart', el('span', 'stil', g[0]), el('b', '', String(g[1])))); });
+
+  var links = el('section', 'kaart');
+  if (D.nieuw.length) {
+    var lijst = el('ul', 'nieuw');
+    D.nieuw.forEach(function (p, nummer) {
+      var open = el('button', 'open', rondje(p, nummer), el('span', 'wie', el('b', '', p.naam), el('span', 'stil', regel(p))), icoon('pijl'));
+      open.type = 'button'; open.onclick = function () { toon(p); };
+      var actie = twijfel(p) ? knop('Mogelijk dubbel', 'knop rand', function () { toon(p); })
+        : knop('Toevoegen', 'knop hoofd', function () { kies(p, 'toevoegen', {}, [actie, open], meld); });
+      actie.setAttribute('aria-label', actie.textContent + ', ' + p.naam);
+      lijst.append(el('li', '', open, actie));
+    });
+    links.append(el('h2', '', 'Te beoordelen'), lijst);
+  } else {
+    links.classList.add('leeg');
+    links.append(el('span', 'vink', icoon('vink')), el('h2', '', 'Je bent helemaal bij'), el('p', 'stil', 'Nieuwe verjaardagen verschijnen hier.'));
+  }
+  links.querySelector('h2').tabIndex = -1;
+
+  var vakken = el('div', 'vakken', links);
+  if (D.agenda.length) {
+    var straks = el('ul', 'agenda');
+    (alles ? D.agenda : D.agenda.slice(0, 5)).forEach(function (p, nummer) {
+      var n = keer(p).dagen, lang = el('span', 'lang', over(n)), kort = el('span', 'kort', n < 2 ? over(n) : n + ' d');
+      kort.setAttribute('aria-hidden', 'true');
+      straks.append(el('li', '', rondje(p, nummer), el('span', 'wie', el('b', '', p.naam), el('span', 'stil', regel(p, true))), el('span', 'stil over', lang, kort)));
+    });
+    var rechts = el('section', 'kaart', el('h2', '', 'Binnenkort jarig'), straks);
+    if (D.agenda.length > 5) {
+      rechts.append(knop(alles ? 'Toon minder' : 'Toon alle ' + D.agenda.length, 'knop rand meer', function () {
+        alles = !alles; teken(); app.querySelector('.meer').focus();
+      }));
+    }
+    vakken.append(rechts);
+  }
+  app.replaceChildren(getallen, vakken);
+  if (D.mislukt.length) app.prepend(el('p', 'let boven', icoon('info'), el('div', '', 'Deze agenda kon ik niet controleren: ' + D.mislukt.join(', ') + '.')));
+}
+
+function toon(p) {
+  var naam = el('input'), fout = el('p', 'fout'), knoppen = el('div', 'knoppen');
+  naam.id = 'naam'; naam.value = p.naam; naam.maxLength = 60; naam.autocomplete = 'off';
+  fout.setAttribute('role', 'alert');
+  var lab = el('label', '', 'Naam in je agenda'); lab.htmlFor = 'naam';
+  var titel = el('h2', '', p.naam); titel.id = 'wie'; titel.tabIndex = -1;
+  var sluit = knop(icoon('kruis'), 'sluit', function () { dialoog.close(); });
+  sluit.setAttribute('aria-label', 'Sluiten');
+  var doe = function (actie, opties) {
+    return function () {
+      fout.textContent = '';
+      opties.naam = naam.value;
+      kies(p, actie, opties, dialoog.querySelectorAll('button,input'), function (t) { fout.textContent = t; });
+    };
+  };
+  dialoog.replaceChildren(
+    el('div', 'kop', el('div', '', titel, el('p', 'stil', groot(over(keer(p).dagen)) + ' jarig')), sluit),
+    el('dl', '', el('dt', '', 'Geboren'), el('dd', '', datum(p)), el('dt', '', 'Leeftijd'), el('dd', '', leeftijd(p) ? 'Wordt ' + leeftijd(p) : 'Onbekend')),
+    lab, naam);
+  p.ookIngestuurd.forEach(function (n) {
+    dialoog.append(el('div', 'let', icoon('info'), el('div', '', el('b', '', 'Ook ingestuurd'), el('p', '', n))));
+  });
+  var samen = p.dubbelen.filter(function (d) { return d.soort === 'dubbel' && d.samenvoegen; })[0];
+  p.dubbelen.forEach(function (d) {
+    var vak = el('div', '', el('b', '', KOP[d.soort]), el('p', '', d.titel + ', ' + d.datum), el('p', 'stil', 'Agenda: ' + d.agendaNaam));
+    if (d.samenvoegen && d !== samen) vak.append(knop('Hiermee samenvoegen', 'knop', doe('samenvoegen', { agenda: d.agenda, event: d.event })));
+    dialoog.append(el('div', 'let', icoon('info'), vak));
+  });
+  if (samen) knoppen.append(knop('Samenvoegen', 'knop hoofd', doe('samenvoegen', { agenda: samen.agenda, event: samen.event })));
+  knoppen.append(knop(twijfel(p) ? 'Toch toevoegen' : 'Toevoegen', samen ? 'knop rand' : 'knop hoofd', doe('toevoegen', {})),
+    knop('Weigeren', 'knop kaal', doe('overslaan', {})));
+  dialoog.append(fout, knoppen);
+  dialoog.showModal(); dialoog.scrollTop = 0; titel.focus();
+}
+// Naast het venster tikken sluit het ook.
+dialoog.onclick = function (e) {
+  var r = dialoog.getBoundingClientRect();
+  if (e.target === dialoog && (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right)) dialoog.close();
+};
+
+function kies(p, actie, opties, velden, mis) {
+  var zet = function (uit) { velden.forEach(function (v) { v.disabled = uit; }); };
+  zet(true); meld('');
+  roep('beslis', [p.id, actie, opties], function (r) {
+    dialoog.close();
+    D.nieuw = D.nieuw.filter(function (x) { return x !== p; });
+    D.nieuw.forEach(function (x) { x.ookIngestuurd = x.ookIngestuurd.filter(function (n) { return n !== p.naam; }); });
+    if (r.status === 'Samengevoegd') D.agenda = D.agenda.filter(function (x) { return x.event !== opties.event; });
+    if (r.status === 'Toegevoegd' || r.status === 'Samengevoegd') {
+      D.agenda.push({ naam: r.naam, dag: p.dag, maand: p.maand, jaar: p.jaar });
+    }
+    teken(); app.querySelector('h2').focus({ preventScroll: true });
+    if (!r.nu) return meld(r.naam + ' was al verwerkt.');
+    meld(r.naam + GEDAAN[r.status], function () {
+      meld('Even geduld...', null, true);
+      roep('ongedaan', [p.id, r.tekst], function () { laad(function () { meld(''); app.querySelector('h2').focus({ preventScroll: true }); }); }, meld);
+    });
+  }, function (tekst) { zet(false); mis(tekst); });
+}
+
+function meld(tekst, terug, blijf) {
+  clearTimeout(klok);
+  melding.replaceChildren();
+  if (!tekst) return;
+  melding.append(el('span', '', tekst));
+  if (terug) melding.append(knop('Ongedaan maken', '', terug));
+  if (!blijf) klok = setTimeout(function () { melding.replaceChildren(); }, 10000);
+}
+
+wacht(); laad();
 </script></body></html>`;
 
 // --------------------------------------------------------------- Hulpfuncties
@@ -582,16 +835,18 @@ function vanMij_() {
   return !!ik && Session.getActiveUser().getEmail() === ik;
 }
 
-var VERLOPEN = 'Deze link is verlopen. Je krijgt binnen een dag een mail met een nieuwe.';
-function verlopen_(r) {
-  return Date.now() - new Date(r.Gemaild || r.Ontvangen).getTime() > LINK_DAGEN * 864e5;
-}
-function token_() { return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); }
+function eis_() { if (!vanMij_()) throw new Error('Log in met het juiste Google-account.'); }
+
 function melding_(tekst) {
-  return HtmlService.createHtmlOutput('<p style="font:17px/1.45 -apple-system,sans-serif;padding:16px">' + esc_(tekst) + '</p>')
-    .setTitle('Verjaardagen goedkeuren')
+  return pagina_('<p style="font:17px/1.45 -apple-system,sans-serif;padding:16px">' + esc_(tekst) + '</p>');
+}
+function pagina_(html) {
+  return HtmlService.createHtmlOutput(html).setTitle('Verjaardagen')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
+
+/** Ook het id van het event in de agenda: twee keer klikken kan zo nooit twee events geven. */
+function eventId_() { return 'v' + Utilities.getUuid().replace(/-/g, ''); }
 
 function blad_() {
   var id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
@@ -607,6 +862,12 @@ function rijen_() {
     KOLOMMEN.forEach(function (k, j) { r[k] = w[j]; });
     return r;
   });
+}
+
+function rij_(id) {
+  var rij = rijen_().filter(function (r) { return r.Id === id; })[0];
+  if (!id || !rij) throw new Error('Deze verjaardag bestaat niet meer. Ververs de pagina.');
+  return rij;
 }
 
 function bewaar_(r) {

@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
 
 module.exports = function maak({ nu = '2026-12-30T12:00:00Z', agendas = {} } = {}) {
-  const g = { nu: Date.parse(nu), mails: [], mailStuk: false, gebruiker: 'ik@example.com', cache: {} };
+  const g = { nu: Date.parse(nu), mails: [], mailStuk: false, gebruiker: 'ik@example.com', cache: {}, weg: new Set() };
   // agendas: { id: { naam, rol, events: [], stuk } }
   g.agendas = { primary: { naam: 'Mijn agenda', rol: 'owner', events: [] }, ...agendas };
   class Datum extends Date { constructor(...a) { a.length ? super(...a) : super(g.nu); } static now() { return g.nu; } }
@@ -57,7 +57,7 @@ module.exports = function maak({ nu = '2026-12-30T12:00:00Z', agendas = {} } = {
       get: (c, i) => kopie(vind(c, i)),
       insert(e, c) {
         if (!/^[a-v0-9]{5,1024}$/.test(e.id)) throw new Error('Invalid resource id value.');
-        if (g.agendas[c].events.some((x) => x.id === e.id)) throw new Error('The requested identifier already exists.');
+        if (g.agendas[c].events.some((x) => x.id === e.id) || g.weg.has(e.id)) throw new Error('The requested identifier already exists.');
         g.agendas[c].events.push(kopie(e)); return e;
       },
       patch(p, c, i) {
@@ -67,6 +67,11 @@ module.exports = function maak({ nu = '2026-12-30T12:00:00Z', agendas = {} } = {
           e = instanties(c, m).find((x) => x.id === i); g.agendas[c].events.push(e);
         }
         return Object.assign(e, p);
+      },
+      // Net als bij Google blijft het id van een verwijderd event bezet.
+      remove(c, i) {
+        vind(c, i); g.weg.add(i);
+        g.agendas[c].events = g.agendas[c].events.filter((x) => x.id !== i && x.recurringEventId !== i);
       },
       list(c) { if (g.agendas[c].stuk) throw new Error('stuk'); return { items: kopie(g.agendas[c].events) }; },
       instances(c, i, o) {
