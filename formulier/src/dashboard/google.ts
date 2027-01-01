@@ -13,7 +13,7 @@ declare const google: { script: { run: Run } }
 const roep = <T,>(functie: string, ...argumenten: unknown[]) => new Promise<T>((goed, mis) => {
   google.script.run
     .withSuccessHandler((x) => goed(x as T))
-    .withFailureHandler((e) => mis(new Error("Dat lukte niet. " + (e?.message || "Controleer je internet en probeer het opnieuw."))))
+    .withFailureHandler((e) => mis(new Error(e?.message || "Controleer je internet en probeer het opnieuw.")))
     [functie](...argumenten)
 })
 

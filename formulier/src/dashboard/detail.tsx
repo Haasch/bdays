@@ -59,7 +59,7 @@ export function Detail({ p, sluit, kies }: Props) {
             </AlertDescription>
           </Alert>
         ))}
-        {fout && <p role="alert" className="text-destructive">{fout}</p>}
+        {fout && <p role="alert" className="text-destructive">Dat lukte niet. {fout}</p>}
         <DialogFooter className="flex-col gap-3 sm:flex-col">
           {samen && <Button disabled={bezig} onClick={() => doe("samenvoegen", samen)}>Samenvoegen</Button>}
           <Button variant={samen ? "outline" : "default"} disabled={bezig} onClick={() => doe("toevoegen")}>{twijfel(p) ? "Toch toevoegen" : "Toevoegen"}</Button>

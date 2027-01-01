@@ -25,7 +25,7 @@ test("toevoegen, ongedaan maken, samenvoegen, weigeren en fouten", async () => {
   await p.request.post(url + "/exec", { data: JSON.stringify({ id: randomUUID(), duur: 9000, website: "", verjaardagen }) })
   const agenda = async () => (await p.request.get(url + "/agenda")).json()
   const wacht = (n) => p.waitForFunction((n) => document.querySelectorAll("#nieuw [data-slot=item]").length === n && !document.querySelector("[aria-busy]"), n)
-  const melding = (t) => p.waitForFunction((t) => [...document.querySelectorAll("[data-sonner-toast] [data-title]")].some((n) => n.textContent === t), t)
+  const melding = (kop, tekst) => p.waitForFunction(([k, t]) => [...document.querySelectorAll("[data-sonner-toast] [data-content]")].some((n) => n.querySelector("[data-title]").textContent === k && n.querySelector("[data-description]").textContent === t), [kop, tekst])
   const rij = (naam) => p.locator("#nieuw [data-slot=item]", { hasText: naam })
 
   await p.goto(url + "/exec"); await wacht(3)
@@ -34,24 +34,24 @@ test("toevoegen, ongedaan maken, samenvoegen, weigeren en fouten", async () => {
   assert.deepEqual(await p.locator("#getallen [data-slot=card-title]").allInnerTexts().then((x) => [x[0], x[3]]), ["3", "2"])
 
   await rij("Fenna").getByText("Toevoegen").click(); await wacht(2)
-  await melding("Fenna Dijkhuis staat in je agenda.")
+  await melding("Staat in je agenda", "Fenna Dijkhuis")
   assert.equal((await agenda()).test.events[0].summary, "Fenna Dijkhuis is jarig")
   await p.click("text=Ongedaan maken"); await wacht(3)
   assert.equal((await agenda()).test.events.length, 0)
 
   await rij("Jan").getByText("Mogelijk dubbel").click()
   assert.match(await p.innerText("[role=dialog]"), /Staat waarschijnlijk al in je agenda\s+Verjaardag Jan, 14 maart/)
-  await p.click("[data-slot=dialog-footer] button >> nth=0"); await wacht(2); await melding("Jan de Vries is samengevoegd.")
+  await p.click("[data-slot=dialog-footer] button >> nth=0"); await wacht(2); await melding("Samengevoegd", "Jan de Vries")
   assert.match((await agenda()).primary.events.find((e) => e.id === "a").description, /Geboren op 14 maart 1985/)
 
   await rij("Noor").locator("button").first().click()
   await p.fill("#naam", "<b>Noor"); await p.click("[data-slot=dialog-footer] button >> nth=0")
   await p.waitForFunction(() => /alleen letters/.test(document.querySelector("[role=dialog] [role=alert]")?.textContent))
-  await p.click("text=Weigeren"); await wacht(1); await melding("Noor Willemse is geweigerd.")
+  await p.click("text=Weigeren"); await wacht(1); await melding("Geweigerd", "Noor Willemse")
 
   await p.route("**/roep/*", (r) => r.abort())
   await rij("Fenna").getByText("Toevoegen").click()
-  await melding("Dat lukte niet. Controleer je internet en probeer het opnieuw.")
+  await melding("Dat lukte niet", "Controleer je internet en probeer het opnieuw.")
   await p.unroute("**/roep/*")
   await rij("Fenna").locator("button").first().click(); await p.fill("#naam", "Fen"); await p.click("[data-slot=dialog-footer] button >> nth=0")
   await p.waitForSelector("text=Je bent helemaal bij")

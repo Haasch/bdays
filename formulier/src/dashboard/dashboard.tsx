@@ -13,7 +13,8 @@ import { dagMaand, datum, groot, keer, over, twijfel, wordt } from "./datum"
 import { Detail } from "./detail"
 import { beslis, ongedaan, overzicht, type Actie, type Gegevens, type Jarige, type Nieuw, type Opties } from "./google"
 
-const GEDAAN = { Toegevoegd: "staat in je agenda.", Samengevoegd: "is samengevoegd.", Overgeslagen: "is geweigerd.", "Niet meer in agenda": "staat niet meer in je agenda." }
+const GEDAAN = { Toegevoegd: "Staat in je agenda", Samengevoegd: "Samengevoegd", Overgeslagen: "Geweigerd", "Niet meer in agenda": "Staat niet meer in je agenda" }
+const meldFout = (e: Error, id?: string | number) => toast.error("Dat lukte niet", { id, description: e.message, duration: 10000 })
 const KLEUR = ["bg-violet text-violet-text", "bg-sun text-sun-text", "bg-mint text-mint-text"]
 const kaart = "gap-0 rounded-[20px] py-5 md:py-7"
 const binnen = "px-5 md:px-7"
@@ -53,7 +54,7 @@ function Rij({ p, nummer, open, kies }: { p: Nieuw; nummer: number; open: () => 
   const [bezig, setBezig] = useState(false)
   const voegToe = async () => {
     setBezig(true)
-    try { await kies(p, "toevoegen", {}) } catch (e) { toast((e as Error).message); setBezig(false) }
+    try { await kies(p, "toevoegen", {}) } catch (e) { meldFout(e as Error); setBezig(false) }
   }
   return (
     <Item role="listitem" className="gap-3 rounded-none px-0 py-4">
@@ -131,14 +132,17 @@ export function Dashboard() {
         : oud.agenda,
     }))
     requestAnimationFrame(() => kop.current?.focus({ preventScroll: true }))
-    if (!r.nu) { toast(`${r.naam} was al verwerkt.`); return }
-    toast(`${r.naam} ${GEDAAN[r.status]}`, {
+    // De naam op een eigen regel, zodat de melding ook op een telefoon past.
+    const naam = { description: r.naam, classNames: { content: "min-w-0", description: "truncate" } }
+    if (!r.nu) { toast.info("Was al verwerkt", naam); return }
+    toast.success(GEDAAN[r.status], {
+      ...naam,
       duration: 10000,
       action: {
         label: "Ongedaan maken",
         onClick: () => {
-          const id = toast("Even geduld...", { duration: Infinity })
-          ongedaan(p.id, r.tekst).then(laad).then(() => toast.dismiss(id), (e: Error) => toast(e.message, { id, duration: 10000 }))
+          const id = toast.loading("Even geduld...")
+          ongedaan(p.id, r.tekst).then(laad).then(() => toast.dismiss(id), (e: Error) => meldFout(e, id))
         },
       },
     })
@@ -153,7 +157,7 @@ export function Dashboard() {
         <h1 className="my-4 text-[32px] leading-tight font-semibold tracking-tight text-heading lg:my-5 lg:text-[44px]">Overzicht</h1>
         {fout ? (
           <Card className={kaart}><Empty>
-            <EmptyHeader><EmptyDescription role="alert" className="text-base text-foreground">{fout}</EmptyDescription></EmptyHeader>
+            <EmptyHeader><EmptyDescription role="alert" className="text-base text-foreground">Dat lukte niet. {fout}</EmptyDescription></EmptyHeader>
             <EmptyContent><Button onClick={begin}>Opnieuw proberen</Button></EmptyContent>
           </Empty></Card>
         ) : !d ? <Laden /> : (
