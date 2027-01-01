@@ -69,7 +69,7 @@ const en: Teksten = {
   nietInvullen: "Leave this empty",
   versturen: "Send",
   bezig: "Sending...",
-  topper: "You're a star!",
+  topper: "You're awesome!",
   klaarEen: (wie) => `Thank you, I've noted down the birthday of ${wie}!`,
   klaarMeer: (n) => `Thank you, I've noted down ${n} birthdays!`,
   privacy: "Only I can see what you fill in. I keep it in my own Google account and only use it for my calendar.",
