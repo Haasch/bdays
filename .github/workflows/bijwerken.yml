@@ -1,5 +1,6 @@
-# Werkt elke maand de pakketten van het formulier bij.
-# Slagen de tests, dan gaat de nieuwe versie live. Anders blijft de oude staan.
+# Werkt elke maand de pakketten van het formulier en het dashboard bij.
+# Slagen de tests, dan gaat het nieuwe formulier live. Anders blijft de oude versie staan.
+# Het dashboard (apps-script/Dashboard.html) staat dan klaar om in Google te plakken.
 name: Pakketten bijwerken
 on:
   schedule:
@@ -39,6 +40,7 @@ jobs:
           name: resultaat
           path: |
             docs
+            apps-script/Dashboard.html
             formulier/package.json
             formulier/package-lock.json
 
@@ -63,8 +65,8 @@ jobs:
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A docs formulier/package.json formulier/package-lock.json
-          git commit -m "Pakketten van het formulier bijgewerkt"
+          git add -A docs apps-script/Dashboard.html formulier/package.json formulier/package-lock.json
+          git commit -m "Pakketten van formulier en dashboard bijgewerkt"
           git push origin HEAD:main
           # Een push vanuit een workflow start Pages niet vanzelf.
           gh api -X POST "repos/$GH_REPO/pages/builds"

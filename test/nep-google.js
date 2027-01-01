@@ -97,7 +97,8 @@ module.exports = function maak({ nu = '2026-12-30T12:00:00Z', agendas = {} } = {
     Utilities: { getUuid: () => crypto.randomUUID(),
       formatDate: (d) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Amsterdam' }).format(d) },
     ContentService: { createTextOutput: uitvoer, MimeType: { JSON: 1 } },
-    HtmlService: { createHtmlOutput: uitvoer }
+    HtmlService: { createHtmlOutput: uitvoer,
+      createHtmlOutputFromFile: (n) => uitvoer(fs.readFileSync(path.join(__dirname, '../apps-script', n + '.html'), 'utf8')) }
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/Code.gs'), 'utf8'), ctx);
   g.s = ctx; g.bladen = bladen; g.triggers = triggers;

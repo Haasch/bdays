@@ -4,7 +4,9 @@ Vrienden en familie vullen een verjaardag in. Jij krijgt een mail, keurt die goe
 
 - `formulier/` is het formulier: React met shadcn/ui.
 - `docs/` is het gebouwde formulier (GitHub Pages). Wijzig hier niets, het wordt steeds overschreven.
-- `apps-script/Code.gs` bewaart, mailt en vult de agenda (Google Apps Script). Het dashboard om goed te keuren zit er ook in, in gewone code zonder pakketten.
+- `formulier/src/dashboard/` is het dashboard om goed te keuren, met dezelfde onderdelen van shadcn/ui.
+- `apps-script/Code.gs` bewaart, mailt en vult de agenda (Google Apps Script).
+- `apps-script/Dashboard.html` is het gebouwde dashboard. Wijzig hier niets, het wordt steeds overschreven.
 - `test/` bootst Google na. Uitproberen: `node test/server.js`. Het dashboard staat dan op `/exec`.
 
 Bouwen en testen, in de map `formulier/`: `npm ci`, `npx playwright install chromium`, `npm run build` en `npm test`.
@@ -25,7 +27,7 @@ Open calendar.google.com met je Gmail-account. Zie je daar je gewone afspraken? 
 
 1. Open script.google.com met hetzelfde account en klik op Nieuw project.
 2. Noem het project Verjaardagverzamelaar.
-3. Verwijder de code die er staat en plak alles uit `Code.gs`.
+3. Verwijder de code die er staat en plak alles uit `Code.gs`. Klik dan naast Bestanden op de plus, kies HTML en noem het bestand Dashboard. Vervang de inhoud door alles uit `Dashboard.html`.
 4. Klik links naast Services op de plus. Kies Google Calendar API en klik op Toevoegen. De naam moet Calendar blijven.
 5. Klik op Opslaan.
 6. Kies bovenaan de functie installeren en klik op Uitvoeren.
@@ -69,7 +71,7 @@ Stuur zelf een verjaardag in, open de mail en keur goed op je dashboard. Kijk of
 
 ## Code wijzigen
 
-Plak de nieuwe code en kies Implementeren, Implementaties beheren, potlood, Nieuwe versie. Doe dat voor Formulier en voor Goedkeuren. Maak geen nieuwe implementatie, want dan verandert de link.
+Plak de nieuwe code in Code.gs of Dashboard.html, sla op en kies Implementeren, Implementaties beheren, potlood, Nieuwe versie. Doe dat voor Formulier en voor Goedkeuren. Maak geen nieuwe implementatie, want dan verandert de link.
 
 ## Het dashboard
 
@@ -90,7 +92,7 @@ Komt er toch spam? Typ dan in de spreadsheet, tabblad Instellingen, een woord ac
 
 ## Automatisch bijwerken
 
-Op de eerste dag van de maand werkt GitHub de pakketten van het formulier bij (`.github/workflows/bijwerken.yml`). Slagen alle tests, dan gaat de nieuwe versie live. Mislukt er iets, dan blijft de oude staan. Nieuwe hoofdversies gaan niet vanzelf, die staan in het logboek van de run. Zelf starten kan bij Actions, Pakketten bijwerken, Run workflow.
+Op de eerste dag van de maand werkt GitHub de pakketten van het formulier en het dashboard bij (`.github/workflows/bijwerken.yml`). Slagen alle tests, dan gaat de nieuwe versie live. Mislukt er iets, dan blijft de oude staan. Nieuwe hoofdversies gaan niet vanzelf, die staan in het logboek van de run. Het dashboard wordt ook bijgewerkt, maar komt pas in Google als je `Dashboard.html` opnieuw plakt (zie Code wijzigen). Zo kan een wijziging op GitHub nooit vanzelf bij je gegevens. Zelf starten kan bij Actions, Pakketten bijwerken, Run workflow.
 
 De onderdelen in `formulier/src/components/ui/` zijn kopieën van shadcn/ui. Die horen bij dit project en veranderen niet vanzelf.
 

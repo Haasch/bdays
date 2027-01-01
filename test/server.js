@@ -18,7 +18,7 @@ http.createServer(async (q, a) => {
   for await (const c of q) body += c;
   const stuur = (t, d) => { a.setHeader('Content-Type', t + ';charset=utf-8'); a.end(d); };
   if (u.pathname === '/exec' && q.method === 'POST') return stuur('application/json', JSON.stringify(g.post(body)));
-  if (u.pathname === '/exec') return stuur('text/html', g.s.doGet().inhoud.replace('<head>', '<head><meta name="viewport" content="width=device-width, initial-scale=1">' + run));
+  if (u.pathname === '/exec') return stuur('text/html', g.s.doGet().inhoud.replace('<head>', () => '<head><meta name="viewport" content="width=device-width, initial-scale=1">' + run));
   const roep = PUBLIEK.find((n) => u.pathname === '/roep/' + n);
   if (roep) { let r; try { r = { uit: g.s[roep](...JSON.parse(body)) }; } catch (e) { r = { fout: e.message }; } return stuur('application/json', JSON.stringify(r)); }
   if (u.pathname === '/zetcode') { g.bladen.Instellingen.d.find((r) => r[0] === 'Linkcode')[1] = u.search.slice(1); return stuur('text/plain', 'ok'); }

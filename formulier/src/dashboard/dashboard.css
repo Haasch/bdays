@@ -1,0 +1,12 @@
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@import "../thema.css";
+@source ".";
+@source "../components/ui";
+
+@theme inline {
+  --font-sans: "Inter", system-ui, sans-serif;
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

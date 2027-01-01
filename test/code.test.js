@@ -198,7 +198,7 @@ test('het dashboard werkt alleen ingelogd als eigenaar', () => {
 
 test('elke openbare functie is bekend en controleert de gebruiker', () => {
   const code = require('fs').readFileSync(require('path').join(__dirname, '../apps-script/Code.gs'), 'utf8');
-  assert.deepEqual([...code.split('var DASHBOARD_HTML')[0].matchAll(/^function (\w*[^_\W])\(/gm)].map((m) => m[1]),
+  assert.deepEqual([...code.matchAll(/^function (\w*[^_\W])\(/gm)].map((m) => m[1]),
     ['installeren', 'doPost', 'doGet', 'overzicht', 'beslis', 'ongedaan', 'dagelijks']);
 });
 
