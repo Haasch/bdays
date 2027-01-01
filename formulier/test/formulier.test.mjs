@@ -19,7 +19,7 @@ async function open(opties) {
   const kind = spawn(process.execPath, [server], { env: { ...process.env, POORT: poort }, stdio: ["ignore", "pipe", "inherit"] })
   kinderen.push(kind)
   await new Promise((ok) => kind.stdout.once("data", ok))
-  const p = await browser.newPage(opties), fouten = []
+  const p = await browser.newPage({ locale: "nl-NL", ...opties }), fouten = []
   p.setDefaultTimeout(8000)
   p.on("pageerror", (e) => fouten.push(e.message))
   p.on("console", (m) => m.type() === "error" && fouten.push(m.text()))
@@ -143,6 +143,34 @@ test("met een linkcode aan werkt alleen de volledige link", async () => {
   await p.click("#stuur"); await p.waitForSelector("#klaar")
   assert.equal((await f.mails()).length, 1)
   assert.match(await p.locator("meta[name=robots]").getAttribute("content"), /noindex/)
+  assert.deepEqual(f.fouten, [])
+})
+
+test("Engels: taal van het apparaat, wisselen, link en keuze onthouden", async () => {
+  const f = await open({ ...telefoon, locale: "en-GB" }), { p } = f
+  const taal = () => p.evaluate(() => [document.documentElement.lang, document.title])
+  assert.deepEqual(await taal(), ["en", "Robbert's birthday calendar"])
+  await f.is("h1", "Put your birthday in my calendar"); await f.beeld("en-leeg", { fullPage: true })
+  // Alles wat iemand invulde en de melding blijven staan bij het wisselen.
+  await f.vul("Bram", "Terpstra", "31", "6"); await p.click("#nog"); await f.is("#fout-datum", "This date doesn't exist. Is the day right?")
+  await p.click("#taal >> text=NL"); await f.is("#fout-datum", "Deze datum bestaat niet. Klopt de dag?")
+  assert.deepEqual(await taal(), ["nl", "Robberts verjaardagskalender"]); assert.equal(await p.inputValue("#voor"), "Bram")
+  await p.click("#taal >> text=NL"); await f.is("h1", "Zet je verjaardag in mijn agenda")
+  await p.reload(); await f.is("h1", "Zet je verjaardag in mijn agenda")
+  await p.goto(f.url + "?lang=en"); await f.is("h1", "Put your birthday in my calendar")
+  await p.click("#taal >> text=NL"); await p.reload(); await f.is("h1", "Zet je verjaardag in mijn agenda")
+  await p.click("#taal >> text=EN")
+  await f.vul("Fenna", "Dijkhuis", "14", "3", "1991"); assert.match(await f.tekst("#jaarhint"), /^Fenna Dijkhuis turns \d+\.$/)
+  await p.click("#nog"); await f.aantal(1); assert.match(await f.tekst("#lijst"), /14 March 1991, turns \d+/)
+  await p.click('[aria-label="Remove Fenna Dijkhuis"]'); await p.click("text=Undo"); await f.aantal(1)
+  await f.vul("Noor", "Vos", "1", "2"); await f.beeld("en-ingevuld", { fullPage: true })
+  await p.request.get(f.url + "zetcode?Slinger"); await p.click("#stuur")
+  await f.is("#fout-algemeen", "This link no longer works. Ask me for the new one.")
+  await p.request.get(f.url + "zetcode?"); await p.click("#stuur")
+  await f.is("#klaartekst", "Thank you, I've noted down 2 birthdays!")
+  await p.click("#taal >> text=NL"); await f.is("#klaartekst", "Dank je wel, de 2 verjaardagen staan genoteerd!")
+  // De mail aan Robbert blijft Nederlands.
+  assert.match((await f.mails())[0].body, /Fenna Dijkhuis, 14 maart 1991/)
   assert.deepEqual(f.fouten, [])
 })
 

@@ -1,9 +1,11 @@
-export const MAANDEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"]
+import type { Teksten } from "@/teksten"
+
 export const MAX = 15
 
 export type Verjaardag = { voor: string; achter: string; dag: string; maand: string; jaar: string }
 export type Veld = keyof Verjaardag
-export type Fout = { veld: Veld | ""; tekst: string }
+/** Een sleutel in plaats van een zin, zodat de melding meegaat met de taal. */
+export type Fout = { veld: Veld | ""; tekst: keyof Teksten["fout"] } | { veld: ""; server: string }
 
 export const LEEG: Verjaardag = { voor: "", achter: "", dag: "", maand: "", jaar: "" }
 const netjes = (t: string) => t.replace(/\s+/g, " ").trim()
@@ -24,27 +26,28 @@ function bestaat(j: number, m: number, d: number) {
 
 export function controleer(ruw: Verjaardag): Fout | null {
   const v = schoon(ruw)
-  if (!v.voor) return { veld: "voor", tekst: "Vul in wie er jarig is." }
-  if (!NAAM.test(v.voor)) return { veld: "voor", tekst: "Gebruik voor de naam alleen letters." }
-  if (v.achter && !NAAM.test(v.achter)) return { veld: "achter", tekst: "Gebruik voor de naam alleen letters." }
-  if (!heeftAchternaam(v.achter)) return { veld: "achter", tekst: "Vul ook de achternaam in, dan weet ik wie het is." }
-  if (!/^\d{1,2}$/.test(v.dag)) return { veld: "dag", tekst: "Vul de dag in, bijvoorbeeld 14." }
-  if (!v.maand) return { veld: "maand", tekst: "Kies een maand." }
-  if (v.jaar && !/^\d{4}$/.test(v.jaar)) return { veld: "jaar", tekst: "Schrijf het jaar met vier cijfers, bijvoorbeeld 1985." }
-  if (!bestaat(v.jaar ? +v.jaar : 2000, +v.maand, +v.dag)) return { veld: "dag", tekst: "Deze datum bestaat niet. Klopt de dag?" }
-  if (v.jaar && (+v.jaar < 1900 || new Date(+v.jaar, +v.maand - 1, +v.dag) > new Date())) return { veld: "jaar", tekst: "Dit geboortejaar klopt niet." }
+  if (!v.voor) return { veld: "voor", tekst: "wie" }
+  if (!NAAM.test(v.voor)) return { veld: "voor", tekst: "letters" }
+  if (v.achter && !NAAM.test(v.achter)) return { veld: "achter", tekst: "letters" }
+  if (!heeftAchternaam(v.achter)) return { veld: "achter", tekst: "achternaam" }
+  if (!/^\d{1,2}$/.test(v.dag)) return { veld: "dag", tekst: "dag" }
+  if (!v.maand) return { veld: "maand", tekst: "maand" }
+  if (v.jaar && !/^\d{4}$/.test(v.jaar)) return { veld: "jaar", tekst: "jaar" }
+  if (!bestaat(v.jaar ? +v.jaar : 2000, +v.maand, +v.dag)) return { veld: "dag", tekst: "datum" }
+  if (v.jaar && (+v.jaar < 1900 || new Date(+v.jaar, +v.maand - 1, +v.dag) > new Date())) return { veld: "jaar", tekst: "geboortejaar" }
   return null
 }
 
+/** De leeftijd op de volgende verjaardag, of 0 als die niet bekend is. */
 export function leeftijd(v: Verjaardag) {
-  if (controleer(v) || !v.jaar) return ""
+  if (controleer(v) || !v.jaar) return 0
   const nu = new Date()
   let j = nu.getFullYear()
   if (new Date(j, +v.maand - 1, +v.dag) < new Date(j, nu.getMonth(), nu.getDate())) j++
-  return j > +v.jaar ? `wordt ${j - +v.jaar}` : ""
+  return Math.max(0, j - +v.jaar)
 }
 
-export const datum = (v: Verjaardag) => `${+v.dag} ${MAANDEN[+v.maand - 1]}${v.jaar ? ` ${v.jaar}` : ""}`
+export const datum = (v: Verjaardag, maanden: string[]) => `${+v.dag} ${maanden[+v.maand - 1]}${v.jaar ? ` ${v.jaar}` : ""}`
 
 /** Zoekt aan het begin van elk woord: "vr" vindt ook "de Vries". */
 export function suggesties(bekend: string[], getypt: string) {

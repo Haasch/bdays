@@ -9,6 +9,8 @@ Vrienden en familie vullen een verjaardag in. Jij krijgt een mail, keurt die goe
 
 Bouwen en testen, in de map `formulier/`: `npm ci`, `npx playwright install chromium`, `npm run build` en `npm test`.
 
+Alle teksten staan in `formulier/src/teksten.ts`, in het Nederlands en Engels. Het formulier volgt de taal van het apparaat. Een link met `?lang=en` of `?lang=nl` opent het meteen in die taal.
+
 Zet nooit verjaardagen in deze repository. Ze staan alleen in de privé Google Sheet.
 
 ## Installeren
