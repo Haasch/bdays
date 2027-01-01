@@ -4,6 +4,11 @@
  * Let op: elke functie zonder _ aan het eind is via google.script.run aan te
  * roepen door iedereen die de web-app kan openen. Houd die lijst dus kort en
  * controleer daar altijd de token of de gebruiker.
+ *
+ * Er zijn twee implementaties van dit script: een openbare voor het formulier
+ * (Iedereen) en een privé voor het goedkeuren (Alleen ikzelf). Google vraagt bij
+ * de tweede om in te loggen. vanMij_ controleert het nog eens, want de code is
+ * ook via de openbare link bereikbaar.
  */
 
 var TZ = 'Europe/Amsterdam';
@@ -12,6 +17,7 @@ var MAANDEN = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli',
 var MAX_PER_INZENDING = 15;
 var MAX_INZENDINGEN_PER_UUR = 40;
 var MAX_INZENDINGEN_PER_DAG = 80; // elke inzending is één mail, Gmail staat er 100 per dag toe
+var LINK_DAGEN = 30; // zo lang werkt de link in een goedkeurmail
 var JAREN_VOORUIT = 3; // zoveel komende verjaardagen krijgen een leeftijd in de titel
 var KOLOMMEN = ['Id', 'Inzending', 'Ontvangen', 'Naam', 'Dag', 'Maand', 'Jaar',
   'Status', 'Gemaild', 'Token', 'Agenda', 'Event', 'Leeftijd t/m'];
@@ -22,8 +28,8 @@ var STATUS = { NIEUW: 'Nieuw', TOEGEVOEGD: 'Toegevoegd', SAMENGEVOEGD: 'Samengev
 
 /** Eén keer uitvoeren vanuit de editor. Nog een keer uitvoeren kan geen kwaad. */
 function installeren() {
+  if (!vanMij_()) return;
   var ik = Session.getEffectiveUser().getEmail();
-  if (!ik || Session.getActiveUser().getEmail() !== ik) return;
 
   var props = PropertiesService.getScriptProperties();
   var boek;
@@ -50,6 +56,9 @@ function installeren() {
     inst.getRange(1, 1, 1, 2).setFontWeight('bold');
     inst.setColumnWidth(1, 160);
     inst.setColumnWidth(2, 520);
+  }
+  if (!inst.getRange(1, 1, inst.getLastRow(), 1).getValues().some(function (r) { return r[0] === 'Goedkeurlink'; })) {
+    inst.getRange(inst.getLastRow() + 1, 1, 1, 2).setValues([['Goedkeurlink', '']]);
   }
   // Keuzelijst met alle agenda's waarin je mag schrijven.
   var keuzes = agendas_().filter(function (a) { return a.schrijfbaar; })
@@ -92,9 +101,10 @@ function doPost(e) {
 
 /** Toont de goedkeurpagina. Openen verandert niets, alleen de knoppen doen iets. */
 function doGet(e) {
+  if (!vanMij_()) return melding_('Deze pagina werkt alleen als je bent ingelogd met het juiste Google-account.');
   var token = String((e && e.parameter && e.parameter.t) || '');
   var inhoud = overzicht_(token);
-  if (!inhoud) return HtmlService.createHtmlOutput('<p>Deze link klopt niet.</p>');
+  if (typeof inhoud === 'string') return melding_(inhoud);
   return HtmlService.createHtmlOutput(reviewHtml_(token, inhoud))
     .setTitle('Verjaardagen goedkeuren')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
@@ -105,11 +115,13 @@ function doGet(e) {
  * actie: 'toevoegen', 'samenvoegen' of 'overslaan'
  */
 function beslis(token, id, actie, opties) {
+  if (!vanMij_()) throw new Error('Log in met het juiste Google-account.');
   opties = opties || {};
   return metSlot_(function () {
     var rij = rijen_().filter(function (r) { return r.Token === token && r.Id === id; })[0];
     if (!token || !rij) throw new Error('Deze link klopt niet.');
     if (rij.Status === STATUS.NIEUW) {
+      if (verlopen_(rij)) throw new Error(VERLOPEN);
       if (actie !== 'overslaan' && opties.naam !== undefined) rij.Naam = naam_(opties.naam, 'de naam');
       if (actie === 'toevoegen') voegToe_(rij);
       else if (actie === 'samenvoegen') voegSamen_(rij, String(opties.agenda), String(opties.event));
@@ -131,8 +143,14 @@ function dagelijks() {
   cache.put('dagelijks', '1', 6 * 3600);
   metSlot_(function () {
     var rijen = rijen_();
-    var ongemeld = {};
+    var ongemeld = {}, nieuweTokens = {};
     rijen.forEach(function (r) {
+      // Nog niet gekozen en de link is verlopen: nieuwe link, nieuwe mail.
+      if (r.Status === STATUS.NIEUW && r.Gemaild && verlopen_(r)) {
+        r.Token = nieuweTokens[r.Inzending] = nieuweTokens[r.Inzending] || token_();
+        r.Gemaild = '';
+        bewaar_(r);
+      }
       if (r.Status === STATUS.NIEUW && !r.Gemaild) (ongemeld[r.Inzending] = ongemeld[r.Inzending] || []).push(r);
     });
     Object.keys(ongemeld).forEach(function (k) { probeerMail_(ongemeld[k]); });
@@ -198,7 +216,7 @@ function ontvang_(inz) {
       throw fout_('Het is vandaag erg druk. Probeer het morgen nog eens.');
     }
 
-    var token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    var token = token_();
     var nu = new Date().toISOString();
     var waarden = inz.verjaardagen.map(function (v) {
       return ['v' + Utilities.getUuid().replace(/-/g, ''), inz.id, nu, v.naam, v.dag, v.maand, v.jaar,
@@ -211,12 +229,20 @@ function ontvang_(inz) {
   });
 }
 
+/** De link van de privé-implementatie. Alleen een echte Apps Script-link telt. */
+function goedkeurlink_() {
+  var link = String(instelling_('Goedkeurlink') || '').trim();
+  return /^https:\/\/script\.google\.com\/(a\/)?macros\/([\w.-]+\/)?s\/[\w-]+\/exec$/.test(link) ? link : '';
+}
+
 /** Mislukt de mail, dan blijft Gemaild leeg en probeert de dagelijkse taak het opnieuw. */
 function probeerMail_(rijen) {
   try {
     var kop = rijen.length === 1 ? 'Er is een nieuwe verjaardag ingevuld:'
       : 'Er zijn ' + rijen.length + ' nieuwe verjaardagen ingevuld:';
-    var link = ScriptApp.getService().getUrl() + '?t=' + rijen[0].Token;
+    var basis = goedkeurlink_(), link = basis && basis + '?t=' + rijen[0].Token;
+    var uitleg = 'Goedkeuren kan nog niet. Vul in je spreadsheet, tabblad Instellingen, de Goedkeurlink in. ' +
+      'Je krijgt dan de volgende ochtend een mail met de link.';
     var regels = rijen.map(function (r) { return r.Naam + ', ' + datumTekst_(r); });
     var onderwerp = rijen.length === 1 ? 'Nieuwe verjaardag: ' + rijen[0].Naam
       : rijen.length + ' nieuwe verjaardagen';
@@ -224,14 +250,16 @@ function probeerMail_(rijen) {
       to: instelling_('Meldingen naar'),
       subject: onderwerp,
       name: 'Verjaardagverzamelaar',
-      body: kop + '\n\n' + regels.join('\n') + '\n\nBekijken en goedkeuren:\n' + link,
+      body: kop + '\n\n' + regels.join('\n') + '\n\n' + (link ? 'Bekijken en goedkeuren:\n' + link : uitleg),
       htmlBody: '<div style="font:16px/1.5 -apple-system,Helvetica,Arial,sans-serif;color:#222">' +
         '<p>' + kop + '</p><p>' +
         regels.map(function (r) { return '<b>' + esc_(r) + '</b>'; }).join('<br>') + '</p>' +
-        '<p><a href="' + esc_(link) + '" style="display:inline-block;background:#1f4d3a;color:#fff;' +
-        'padding:12px 20px;border-radius:8px;text-decoration:none">Bekijken en goedkeuren</a></p></div>'
+        (link ? '<p><a href="' + esc_(link) + '" style="display:inline-block;background:#1f4d3a;color:#fff;' +
+        'padding:12px 20px;border-radius:8px;text-decoration:none">Bekijken en goedkeuren</a></p>'
+          : '<p>' + esc_(uitleg) + '</p>') + '</div>'
     });
-    rijen.forEach(function (r) { r.Gemaild = new Date().toISOString(); bewaar_(r); });
+    // Zonder link blijft Gemaild leeg, dan probeert de dagelijkse taak het opnieuw.
+    if (link) rijen.forEach(function (r) { r.Gemaild = new Date().toISOString(); bewaar_(r); });
   } catch (err) { console.error(err); }
 }
 
@@ -423,12 +451,15 @@ function lijktOp_(a, b) {
 
 // -------------------------------------------------------------- Goedkeurpagina
 
+/** Geeft de inhoud van de pagina, of een tekst als de link niet (meer) werkt. */
 function overzicht_(token) {
-  if (!/^[0-9a-f]{64}$/.test(token)) return null;
+  if (!/^[0-9a-f]{64}$/.test(token)) return 'Deze link klopt niet.';
   var alle = rijen_(), rijen = alle.filter(function (r) { return r.Token === token; });
-  if (!rijen.length) return null;
-  var open = rijen.some(function (r) { return r.Status === STATUS.NIEUW; });
-  var best = open ? bestaande_() : { items: [], mislukt: [] };
+  if (!rijen.length) return 'Deze link klopt niet.';
+  var open = rijen.filter(function (r) { return r.Status === STATUS.NIEUW; });
+  if (!open.length) return 'Je hebt deze verjaardagen al verwerkt.';
+  if (verlopen_(open[0])) return VERLOPEN;
+  var best = bestaande_();
   return {
     mislukt: best.mislukt,
     verjaardagen: rijen.map(function (r) {
@@ -544,6 +575,23 @@ function klaar(k, v) {
 </script></body></html>`;
 
 // --------------------------------------------------------------- Hulpfuncties
+
+/** Alleen waar als de bezoeker zelf de eigenaar van het script is. */
+function vanMij_() {
+  var ik = Session.getEffectiveUser().getEmail();
+  return !!ik && Session.getActiveUser().getEmail() === ik;
+}
+
+var VERLOPEN = 'Deze link is verlopen. Je krijgt binnen een dag een mail met een nieuwe.';
+function verlopen_(r) {
+  return Date.now() - new Date(r.Gemaild || r.Ontvangen).getTime() > LINK_DAGEN * 864e5;
+}
+function token_() { return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); }
+function melding_(tekst) {
+  return HtmlService.createHtmlOutput('<p style="font:17px/1.45 -apple-system,sans-serif;padding:16px">' + esc_(tekst) + '</p>')
+    .setTitle('Verjaardagen goedkeuren')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
 
 function blad_() {
   var id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');

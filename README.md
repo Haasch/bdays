@@ -35,13 +35,25 @@ In het logboek onderaan staat de link naar je spreadsheet en een lijst van je ag
 
 ### 3. Zet het script online
 
+Je maakt twee implementaties van hetzelfde script. De openbare ontvangt het formulier. De privé is de goedkeurpagina, die alleen opent als jij bent ingelogd bij Google.
+
+De openbare, voor het formulier:
+
 1. Klik op Implementeren en dan op Nieuwe implementatie.
-2. Kies bij het tandwiel Web-app.
+2. Kies bij het tandwiel Web-app. Beschrijving: Formulier.
 3. Uitvoeren als: Ik.
 4. Wie heeft toegang: Iedereen. Zo kunnen vrienden zonder Google-account ook insturen.
-5. Klik op Implementeren en kopieer de link die eindigt op /exec.
+5. Klik op Implementeren en kopieer de link die eindigt op /exec. Die link komt in `formulier/public/config.js`. Daarna opnieuw bouwen.
 
-Die link komt in `formulier/public/config.js`. Daarna opnieuw bouwen.
+De privé, om goed te keuren:
+
+6. Klik weer op Implementeren en Nieuwe implementatie. Kies Web-app. Beschrijving: Goedkeuren.
+7. Uitvoeren als: Ik.
+8. Wie heeft toegang: Alleen ikzelf.
+9. Klik op Implementeren en kopieer ook deze link.
+10. Plak hem in je spreadsheet, tabblad Instellingen, achter Goedkeurlink. Zet hem niet in deze repository.
+
+Zonder Goedkeurlink krijg je wel een mail, maar kun je niet goedkeuren.
 
 ### 4. Zet het formulier online
 
@@ -57,7 +69,7 @@ Stuur zelf een verjaardag in, open de mail en keur goed. Kijk of hij ook in Outl
 
 ## Code wijzigen
 
-Plak de nieuwe code en kies Implementeren, Implementaties beheren, potlood, Nieuwe versie. Maak geen nieuwe implementatie, want dan verandert de link.
+Plak de nieuwe code en kies Implementeren, Implementaties beheren, potlood, Nieuwe versie. Doe dat voor Formulier en voor Goedkeuren. Maak geen nieuwe implementatie, want dan verandert de link.
 
 ## De link delen en spam
 
@@ -78,5 +90,7 @@ De onderdelen in `formulier/src/components/ui/` zijn kopieën van shadcn/ui. Die
 
 - De titel is "Jan wordt 42" voor de komende drie jaar. Het script vult dat elk jaar aan. Verder vooruit staat er "Jan is jarig".
 - 29 februari staat in gewone jaren op 28 februari.
-- Wie de link uit de goedkeurmail heeft, kan goedkeuren. Stuur die mail dus niet door.
+- De link uit de goedkeurmail werkt alleen als je bent ingelogd met het Google-account van het script. Hij stopt als je alles hebt verwerkt, en anders na 30 dagen. Je krijgt dan een mail met een nieuwe link.
+- Je blijft ingelogd in de browser waarin je inlogt. Een mail-app met een eigen browser vraagt het misschien opnieuw. Kies in die app dan je vaste browser.
+- Meldt Google dat je geen toegang hebt, dan is er een ander Google-account actief in die browser.
 - Per uur komen maximaal 40 inzendingen binnen en per dag 80, met maximaal 15 verjaardagen per keer.

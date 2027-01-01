@@ -1,6 +1,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const nep = require('./nep-google');
-const start = (o) => { const g = nep(o); g.s.installeren(); return g; };
+const LINK = 'https://script.google.com/macros/s/AKprive_1-x/exec';
+const start = (o) => { const g = nep(o); g.s.installeren(); g.zet('Goedkeurlink', LINK); return g; };
 const jaarlijks = (id, summary, date, extra) => ({ id, summary, start: { date }, recurrence: ['RRULE:FREQ=YEARLY'], ...extra });
 const jan = { naam: 'Jan de Vries', dag: '14', maand: '3', jaar: '1985' };
 const een = (g, v) => { assert.deepEqual(g.post(g.inzending([v])), { ok: true }); return g.rijen().at(-1); };
@@ -19,7 +20,7 @@ test('inzending komt in de sheet en geeft één mail', () => {
   assert.equal(g.post(g.inzending([jan, { naam: 'Mia', dag: 1, maand: 5, jaar: '' }])).ok, true);
   assert.equal(g.mails.length, 1);
   assert.match(g.mails[0].body, /Jan de Vries, 14 maart 1985\nMia, 1 mei\n/);
-  assert.match(g.mails[0].body, /\/exec\?t=[0-9a-f]{64}$/);
+  assert.match(g.mails[0].body, /\/s\/AKprive_1-x\/exec\?t=[0-9a-f]{64}$/);
   assert.equal(g.agendas.test.events.length, 0);
 });
 
@@ -142,6 +143,56 @@ test('overslaan zet niets in de agenda, foute link doet niets', () => {
   kies(g, r, 'overslaan'); kies(g, r, 'toevoegen');
   assert.equal(g.agendas.test.events.length, 0);
   assert.match(g.s.doGet({ parameter: {} }).inhoud, /klopt niet/);
+});
+
+test('goedkeuren kan alleen ingelogd als eigenaar, ook met de juiste sleutel', () => {
+  const g = start(), r = een(g, jan), pagina = () => g.s.doGet({ parameter: { t: r.Token } }).inhoud;
+  for (const wie of ['', 'ander@example.com']) {
+    g.gebruiker = wie;
+    assert.match(pagina(), /juiste Google-account/); assert.doesNotMatch(pagina(), /Jan/);
+    for (const actie of ['toevoegen', 'overslaan', 'samenvoegen']) assert.throws(() => kies(g, r, actie, {}), /Log in/);
+    assert.equal(g.post(g.inzending([jan])).ok, true); // insturen blijft open
+  }
+  assert.ok(g.rijen().every((x) => x.Status === 'Nieuw')); assert.equal(g.agendas.test.events.length, 0);
+  g.gebruiker = 'ik@example.com';
+  assert.match(pagina(), /Jan de Vries/); assert.equal(kies(g, r, 'toevoegen', {}).status, 'Toegevoegd');
+});
+
+test('link stopt als alles is verwerkt', () => {
+  const g = start(); g.post(g.inzending([jan, { ...jan, naam: 'Mia' }]));
+  const [a, b] = g.rijen(), pagina = () => g.s.doGet({ parameter: { t: a.Token } }).inhoud;
+  kies(g, a, 'overslaan'); assert.match(pagina(), /Mia/);
+  kies(g, b, 'overslaan'); assert.match(pagina(), /al verwerkt/); assert.doesNotMatch(pagina(), /Mia/);
+});
+
+test('link verloopt na 30 dagen, daarna komt er één mail met een nieuwe', () => {
+  const g = start(); g.post(g.inzending([jan, { ...jan, naam: 'Mia' }]));
+  const [a] = g.rijen();
+  g.nu += 29 * 864e5; g.s.dagelijks(); assert.equal(g.mails.length, 1);
+  assert.match(g.s.doGet({ parameter: { t: a.Token } }).inhoud, /Mia/);
+  g.nu += 2 * 864e5; g.cache = {};
+  assert.match(g.s.doGet({ parameter: { t: a.Token } }).inhoud, /verlopen/);
+  assert.throws(() => kies(g, a, 'toevoegen', {}), /verlopen/);
+  g.s.dagelijks(); g.cache = {}; g.s.dagelijks();
+  assert.equal(g.mails.length, 2);
+  assert.match(g.s.doGet({ parameter: { t: a.Token } }).inhoud, /klopt niet/);
+  const [n, m] = g.rijen(); assert.equal(n.Token, m.Token);
+  assert.ok(g.mails[1].body.endsWith(n.Token)); assert.equal(kies(g, n, 'toevoegen', {}).status, 'Toegevoegd');
+});
+
+test('zonder goede goedkeurlink komt er uitleg, later alsnog de link', () => {
+  const g = start();
+  for (const fout of ['', 'https://evil.example/macros/s/x/exec', LINK + '?x=1', 'javascript:alert(1)']) {
+    g.zet('Goedkeurlink', fout); een(g, jan);
+    assert.match(g.mails.at(-1).body, /Vul in je spreadsheet/); assert.doesNotMatch(g.mails.at(-1).htmlBody, /href/);
+  }
+  g.zet('Goedkeurlink', ' ' + LINK + ' '); const n = g.mails.length; g.s.dagelijks();
+  assert.equal(g.mails.length, n + 4); assert.match(g.mails.at(-1).body, /\/exec\?t=/);
+});
+
+test('installeren vult een oudere spreadsheet aan', () => {
+  const g = start(), d = g.bladen.Instellingen.d; d.pop(); g.s.installeren(); g.s.installeren();
+  assert.equal(d.filter((r) => r[0] === 'Goedkeurlink').length, 1); assert.equal(d[1][0], 'Agenda');
 });
 
 test('mislukte mail gaat de volgende dag alsnog', () => {

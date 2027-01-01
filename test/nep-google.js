@@ -98,6 +98,7 @@ module.exports = function maak({ nu = '2026-12-30T12:00:00Z', agendas = {} } = {
   g.s = ctx; g.bladen = bladen; g.triggers = triggers;
   g.post = (d) => JSON.parse(ctx.doPost({ postData: { contents: typeof d === 'string' ? d : JSON.stringify(d) } }).inhoud);
   g.inzending = (vs, extra) => ({ id: crypto.randomUUID(), duur: 9000, website: '', verjaardagen: vs, ...extra });
+  g.zet = (naam, waarde) => { bladen.Instellingen.d.find((r) => r[0] === naam)[1] = waarde; };
   g.rijen = () => ctx.rijen_();
   return g;
 };
