@@ -1,7 +1,7 @@
-// Werkt pakketten bij binnen hun hoofdversie en schrijft in bericht.md wat er veranderde.
+// Werkt pakketten bij binnen hun hoofdversie en meldt in het logboek wat er veranderde.
 // Neemt alleen versies die minstens 7 dagen oud zijn: foute of gehackte versies zijn dan meestal al weg.
 import { execFileSync, spawnSync } from "node:child_process"
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
+import { appendFileSync, readFileSync } from "node:fs"
 
 const { dependencies, devDependencies } = JSON.parse(readFileSync("package.json", "utf8"))
 const namen = Object.keys({ ...dependencies, ...devDependencies }).sort()
@@ -23,6 +23,5 @@ if (groot.length) {
   tekst += `\nEr is ook een nieuwe hoofdversie. Die gaat niet vanzelf, omdat er dan iets kan breken. Vraag Claude om dit te doen:\n` +
     groot.map((n) => `- ${n}: ${nieuw[n]} naar ${nieuwer[n].latest}`).join("\n") + "\n"
 }
-writeFileSync("bericht.md", tekst)
 console.log(tekst)
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `veranderd=${voor === na ? "nee" : "ja"}\n`)

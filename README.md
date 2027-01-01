@@ -68,7 +68,7 @@ Komt er toch spam? Typ dan in de spreadsheet, tabblad Instellingen, een woord ac
 
 ## Automatisch bijwerken
 
-Op de eerste dag van de maand werkt GitHub de pakketten van het formulier bij (`.github/workflows/bijwerken.yml`). Slagen alle tests, dan gaat de nieuwe versie live. Mislukt er iets, dan blijft de oude staan. Je krijgt in beide gevallen een melding van GitHub. Nieuwe hoofdversies gaan niet vanzelf, die staan in de melding. Zelf starten kan bij Actions, Pakketten bijwerken, Run workflow.
+Op de eerste dag van de maand werkt GitHub de pakketten van het formulier bij (`.github/workflows/bijwerken.yml`). Slagen alle tests, dan gaat de nieuwe versie live. Mislukt er iets, dan blijft de oude staan. Nieuwe hoofdversies gaan niet vanzelf, die staan in het logboek van de run. Zelf starten kan bij Actions, Pakketten bijwerken, Run workflow.
 
 De onderdelen in `formulier/src/components/ui/` zijn kopieën van shadcn/ui. Die horen bij dit project en veranderen niet vanzelf.
 
